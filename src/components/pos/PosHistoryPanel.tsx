@@ -27,10 +27,13 @@ export function PosHistoryPanel({
   onEdit,
   onExchange,
   onRequestsChanged,
+  onSalesChanged,
 }: {
   attendedBy: string;
   role: StaffRole | null;
   onRequestsChanged?: () => void;
+  /** A bill was actually removed, so the day's sales total changed. */
+  onSalesChanged?: () => void;
   onReprint: (receipt: PosReceipt) => void;
   onEdit: (order: AdminOrder) => void | Promise<void>;
   onExchange: (order: AdminOrder) => void | Promise<void>;
@@ -98,6 +101,7 @@ export function PosHistoryPanel({
     try {
       if (direct) {
         await deletePosOrder(supabase, deleting);
+        onSalesChanged?.();
       } else {
         await requestPosOrderDelete(supabase, deleting.id, reason);
         setNotice(

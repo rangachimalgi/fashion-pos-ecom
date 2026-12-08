@@ -21,9 +21,9 @@ import {
   type ExchangeAvailability,
 } from '@/lib/posExchange';
 import { formatInr, shortOrderId } from '@/lib/formatOrder';
-import { todayInShop } from '@/lib/salesReport';
+import { addDays, todayInShop } from '@/lib/salesReport';
 import { getStaffProfile, signOutStaff, type StaffRole } from '@/lib/staffAuth';
-import { DISCOUNT_CAP_PERCENT, ROLE_LABEL } from '@/lib/staffRoles';
+import { DISCOUNT_CAP_PERCENT } from '@/lib/staffRoles';
 import { countPendingDeleteRequests } from '@/lib/deleteRequests';
 import { listSalesPeople, type SalesPerson } from '@/lib/salesPeople';
 import {
@@ -106,6 +106,7 @@ export default function BillingTerminal() {
   const [deskView, setDeskView] = useState<'sale' | 'history' | 'requests' | 'cash'>('sale');
   const [denominations, setDenominations] = useState<number[]>(DEFAULT_DENOMINATIONS);
   const [drawerTotal, setDrawerTotal] = useState<number | null>(null);
+  const [todaySales, setTodaySales] = useState<number | null>(null);
   const [drawerError, setDrawerError] = useState<string | null>(null);
   const [drawerNotes, setDrawerNotes] = useState<DrawerRow[] | null>(null);
   const [drawerNotesError, setDrawerNotesError] = useState<string | null>(null);
@@ -181,9 +182,28 @@ export default function BillingTerminal() {
       .catch(() => setRole(null));
   }, []);
 
+  const refreshTodaySales = () => {
+    const today = todayInShop();
+    const from = new Date(`${today}T00:00:00+05:30`).toISOString();
+    const to = new Date(`${addDays(today, 1)}T00:00:00+05:30`).toISOString();
+    supabase
+      .from('orders')
+      .select('total_amount')
+      .gte('created_at', from)
+      .lt('created_at', to)
+      .then(({ data, error }) => {
+        if (error || !data) {
+          setTodaySales(null);
+          return;
+        }
+        setTodaySales(data.reduce((sum, row) => sum + Number(row.total_amount ?? 0), 0));
+      });
+  };
+
   useEffect(() => {
     if (!role) return;
     refreshDrawerTotal();
+    refreshTodaySales();
   }, [role, deskView]);
 
   const isAdmin = role === 'admin';
@@ -738,6 +758,7 @@ export default function BillingTerminal() {
       setExchangeAvailability([]);
       setExchangeReturns({});
       refreshDrawerTotal();
+      refreshTodaySales();
       if (goHistory) setDeskView('history');
     } catch (err) {
       setStatus(err instanceof Error ? err.message : 'Checkout failed');
@@ -814,12 +835,12 @@ export default function BillingTerminal() {
             </div>
           </div>
           <div className="flex items-center gap-3">
-            {role ? (
-              <span className="font-sans text-[11px] text-slate-400">
-                {ROLE_LABEL[role]} · max {maxDiscount}%
-                {isAdmin ? " · no margin floor" : ""}
+            <span title="Sales today" className="font-sans text-[11px] text-slate-400">
+              Today's sales{' '}
+              <span className="text-sm font-black tabular-nums text-white">
+                {todaySales == null ? '…' : formatInr(todaySales)}
               </span>
-            ) : null}
+            </span>
             {isAdmin ? (
               <Link
                 href="/admin"
@@ -845,12 +866,20 @@ export default function BillingTerminal() {
         {deskView === "cash" && isAdmin ? (
           <CashLedgerPanel />
         ) : deskView === "requests" ? (
-          <DeleteRequestsPanel role={role} theme="pos" onChanged={refreshPendingCount} />
+          <DeleteRequestsPanel
+            role={role}
+            theme="pos"
+            onChanged={() => {
+              refreshPendingCount();
+              refreshTodaySales();
+            }}
+          />
         ) : deskView === "history" ? (
           <PosHistoryPanel
             attendedBy={staffLabel}
             role={role}
             onRequestsChanged={refreshPendingCount}
+            onSalesChanged={refreshTodaySales}
             onReprint={(next) => {
               setReceipt(next);
               setReceiptPosted(true);
