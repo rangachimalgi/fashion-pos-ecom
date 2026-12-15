@@ -774,7 +774,7 @@ export default function BillingTerminal() {
       <div className="flex flex-1 flex-col rounded-xl border border-slate-700 bg-slate-800 p-6 print:hidden">
         <div className="flex justify-between items-center border-b border-slate-700 pb-4 mb-4">
           <div className="flex items-center gap-3">
-            <h2 className="text-xl font-extrabold text-emerald-400 tracking-wider">🛒 COUNTER POS DESK</h2>
+            <h2 className="text-xl font-extrabold text-emerald-400 tracking-wider">🛒 Vastra</h2>
             <div className="flex rounded-lg border border-slate-600 p-0.5">
               <button
                 type="button"
