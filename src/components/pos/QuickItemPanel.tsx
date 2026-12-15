@@ -6,7 +6,7 @@ import { QUICK_ITEM_NAMES, quickAddItem, validateQuickItem } from "@/lib/posQuic
 import { SIZE_SUGGESTIONS, canonicalSize, metresFromSize } from "@/lib/sizes";
 import type { CompleteProduct, ProductVariant } from "@/types/product";
 
-export type QuickItemPrefill = { name?: string; price?: number; size?: string };
+export type QuickItemPrefill = { name?: string; price?: number; size?: string; barcode?: string };
 
 export function QuickItemPanel({
   prefill,
@@ -18,6 +18,7 @@ export function QuickItemPanel({
   onClose: () => void;
 }) {
   const [name, setName] = useState(prefill.name ?? "");
+  const [barcode, setBarcode] = useState(prefill.barcode ?? "");
   const [price, setPrice] = useState(prefill.price ? String(prefill.price) : "");
   const [quantity, setQuantity] = useState("1");
   const [size, setSize] = useState(prefill.size ?? "");
@@ -26,7 +27,7 @@ export function QuickItemPanel({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const input = { name, price: Number(price), quantity: Number(quantity), size };
+    const input = { name, price: Number(price), quantity: Number(quantity), size, barcode };
     const problem = validateQuickItem(input);
     if (problem) {
       setError(problem);
@@ -95,6 +96,15 @@ export function QuickItemPanel({
         ))}
       </div>
 
+      <div className="mb-2">
+        <input
+          value={barcode}
+          onChange={(event) => setBarcode(event.target.value)}
+          placeholder="Tag number"
+          className={`${field} w-full font-mono tracking-wide`}
+        />
+      </div>
+
       <div className="flex flex-wrap items-center gap-2">
         <input
           autoFocus
@@ -141,7 +151,7 @@ export function QuickItemPanel({
 
       {error ? <p className="mt-2 text-xs text-rose-400">{error}</p> : null}
       <p className="mt-2 text-[10px] text-slate-500">
-        Price is the MRP. The usual discount (10% unless you changed it) comes off, same as a scanned item. Size can be S–XXL or fabric length (2 mts, 5.5 mts).
+        Price is the MRP. The usual discount (10% unless you changed it) comes off, same as a scanned item. Size can be S–XXL or fabric length (2 mts, 5.5 mts). Quantity is how many you have; this bill takes one. Paying takes that one off the shelf. If you clear the bill before payment, they stay in stock.
       </p>
     </form>
   );

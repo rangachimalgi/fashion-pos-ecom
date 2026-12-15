@@ -374,8 +374,15 @@ export default function BillingTerminal() {
     try {
       const hit = await lookupPosByEan(supabase, code);
       if (!hit) {
-        setLookupError(`No product for “${code}”. Pick one from the suggestions, or check the code.`);
-        setQuickOffer(/^\d+$/.test(code) ? {} : { name: code });
+        if (code.length >= 4) {
+          setSuggestOpen(false);
+          setEanInput("");
+          setQuickItem({ barcode: code });
+          setQuickOffer(null);
+          setLookupError(`No product for “${code}”. Add the name and price below — this tag number is filled in.`);
+        } else {
+          setLookupError(`No product for “${code}”. Check the code.`);
+        }
         return;
       }
       if (!addVariantToTicket(hit.product, hit.variant)) return;
@@ -1020,7 +1027,7 @@ export default function BillingTerminal() {
         ) : null}
         {quickItem ? (
           <QuickItemPanel
-            key={`${quickItem.name ?? ''}|${quickItem.price ?? ''}|${quickItem.size ?? ''}`}
+            key={`${quickItem.barcode ?? ''}|${quickItem.name ?? ''}|${quickItem.price ?? ''}|${quickItem.size ?? ''}`}
             prefill={quickItem}
             onAdded={handleQuickAdded}
             onClose={() => {
