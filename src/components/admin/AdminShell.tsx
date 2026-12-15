@@ -40,7 +40,17 @@ const NAV_ITEMS: NavItem[] = [
     href: "/admin/home",
     label: "Home",
     icon: Home,
-    active: (p) => p.startsWith("/admin/home") || p.startsWith("/admin/reports"),
+    active: (p) =>
+      p.startsWith("/admin/home") ||
+      p.startsWith("/admin/reports") ||
+      p.startsWith("/admin/import/sales"),
+    children: [
+      {
+        href: "/admin/import/sales",
+        label: "Old sales",
+        active: (p) => p.startsWith("/admin/import/sales"),
+      },
+    ],
   },
   {
     href: "/admin",
@@ -55,7 +65,7 @@ const NAV_ITEMS: NavItem[] = [
     icon: ClipboardList,
     active: (p) => p.startsWith("/admin/purchases"),
     children: [
-      { href: "/admin/import", label: "Import", active: (p) => p.startsWith("/admin/import") },
+      { href: "/admin/import", label: "Import", active: (p) => p === "/admin/import" },
     ],
   },
   { href: "/admin/categories", label: "Categories", icon: Tags, active: (p) => p.startsWith("/admin/categories") },
