@@ -180,7 +180,13 @@
   }
 
   /* Hang tags: driver paper "USER" = 101.6 x 152.4 mm portrait. Sticker rows (2 stickers of
-     50 x 25 mm, 3 mm gap, ~28 mm pitch) are stacked on it; tags are 45 mm wide, centred on each sticker. */
+     50 x 25 mm, 3 mm gap, ~28 mm pitch) are stacked on it; tags are 45 mm wide, centred on each sticker.
+     A named page so this sheet is not the 80 mm receipt page. */
+  @page hangtag-sheet {
+    size: 101.6mm 152.4mm;
+    margin: 0;
+  }
+
   html.print-hangtags,
   html.print-hangtags body {
     margin: 0 !important;
@@ -205,6 +211,7 @@
   }
 
   html.print-hangtags .tag-print-page {
+    page: hangtag-sheet;
     width: 101.6mm;
     height: 152mm; /* a hair under 152.4 so it never spills onto an extra page */
     box-sizing: border-box;

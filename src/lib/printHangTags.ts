@@ -30,12 +30,19 @@ export function printHangTags() {
   const style = document.createElement("style");
   style.setAttribute("data-hangtags-print", "true");
   // Match the driver's USER paper exactly (4x6 in, portrait) so nothing gets rotated.
-  style.textContent = "@media print { @page { size: 101.6mm 152.4mm; margin: 0; } }";
+  style.textContent = "@media print { @page hangtag-sheet { size: 101.6mm 152.4mm; margin: 0; } }";
   document.head.appendChild(style);
   document.documentElement.classList.add("print-hangtags");
   document.title = " ";
-  window.print();
-  document.title = previousTitle;
-  document.documentElement.classList.remove("print-hangtags");
-  style.remove();
+
+  // window.print() returns before the sheet is captured. Taking the sticker
+  // layout off here made the tags print on the receipt paper size.
+  const done = () => {
+    document.documentElement.classList.remove("print-hangtags");
+    document.title = previousTitle;
+    style.remove();
+    window.removeEventListener("afterprint", done);
+  };
+  window.addEventListener("afterprint", done);
+  requestAnimationFrame(() => window.print());
 }
