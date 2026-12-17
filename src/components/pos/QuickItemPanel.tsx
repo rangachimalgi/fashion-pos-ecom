@@ -151,7 +151,7 @@ export function QuickItemPanel({
 
       {error ? <p className="mt-2 text-xs text-rose-400">{error}</p> : null}
       <p className="mt-2 text-[10px] text-slate-500">
-        Price is the MRP. The usual discount (10% unless you changed it) comes off, same as a scanned item. Size can be S–XXL or fabric length (2 mts, 5.5 mts). Quantity is how many you have; this bill takes one. Paying takes that one off the shelf. If you clear the bill before payment, they stay in stock.
+        Price is the MRP. The usual discount (10% unless you changed it) comes off, same as a scanned item. Size can be S–XXL or fabric length (1.6 mts, 6.25 mts). Quantity is how many you have; this bill takes one. Paying takes that one off the shelf. If you clear the bill before payment, they stay in stock.
       </p>
     </form>
   );

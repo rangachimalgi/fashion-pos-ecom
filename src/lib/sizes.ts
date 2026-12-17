@@ -12,16 +12,13 @@ export const SIZE_SUGGESTIONS = [
   "XXL",
   "Free Size",
   "OS",
-  "1 mts",
-  "1.5 mts",
-  "2 mts",
-  "2.5 mts",
-  "3 mts",
-  "4 mts",
-  "5 mts",
+  "1.2 mts",
+  "1.3 mts",
+  "1.6 mts",
+  "1.7 mts",
+  "1.8 mts",
   "5.5 mts",
-  "6 mts",
-  "9 mts",
+  "6.25 mts",
 ] as const;
 
 const CLOTHING_ORDER = ["XS", "S", "M", "L", "XL", "XXL", "XXXL", "FREE SIZE", "OS", "ONE SIZE"] as const;
