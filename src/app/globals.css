@@ -151,9 +151,13 @@
     display: none !important;
   }
 
+  /* Weight 400, not 900. 900 is the typeface's "black" weight, so the
+     thermal printer stamped every letter extra thick. Colour stays black.
+     Only the net amount (font-bold) stays heavy. */
   .pos-receipt {
     font-family: Arial, Helvetica, sans-serif !important;
-    font-weight: 900 !important;
+    font-weight: 400 !important;
+    font-synthesis: none;
     color: #000 !important;
   }
 
