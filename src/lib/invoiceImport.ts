@@ -518,10 +518,11 @@ function spansToCells(headerSpans: PdfSpan[], spans: PdfSpan[]) {
 function pageBuckets(content: { items: unknown[] }) {
   const buckets = new Map<number, PdfSpan[]>();
   for (const item of content.items) {
-    if (!item || typeof item !== "object" || !("str" in item)) continue;
-    const text = String((item as { str: string }).str).replace(/\s+/g, " ").trim();
+    if (!item || typeof item !== "object" || !("str" in item) || !("transform" in item)) continue;
+    const text = String((item as { str: unknown }).str).replace(/\s+/g, " ").trim();
     if (!text) continue;
-    const transform = (item as { transform: number[] }).transform;
+    const transform = (item as { transform: unknown }).transform;
+    if (!Array.isArray(transform)) continue;
     const x = transform[4];
     const y = Math.round(transform[5] / 4) * 4;
     const list = buckets.get(y) ?? [];
@@ -1014,8 +1015,7 @@ export async function importInvoiceLines(
   if (mode === "set") {
     return importStockLines(supabase, lines, addStock, posOnly);
   }
-  const categorise = mode !== "set";
-  const valid = lines.filter((line) => !line.error && (categorise ? line.category : true));
+  const valid = lines.filter((line) => !line.error && line.category);
   const summary: ImportSummary = {
     productsCreated: 0,
     variantsCreated: 0,
@@ -1064,7 +1064,7 @@ export async function importInvoiceLines(
 
   const groups = new Map<string, InvoiceLine[]>();
   for (const line of valid) {
-    const key = productKey(line, mode === "set");
+    const key = productKey(line, false);
     const list = groups.get(key) ?? [];
     list.push(line);
     groups.set(key, list);
@@ -1113,18 +1113,7 @@ export async function importInvoiceLines(
       if (first.style_code) productByStyle.set(first.style_code.toLowerCase(), productId);
     }
 
-    if (productId && mode === "set" && first.mrp > 0) {
-      await updateSellingPrice(supabase, productId, first.mrp, first.cost > 0 ? first.cost : null);
-    }
-
-    if (
-      productId &&
-      categorise &&
-      department &&
-      category &&
-      !recategorized.has(productId) &&
-      (mode !== "set" || createdNow)
-    ) {
+    if (productId && department && category && !recategorized.has(productId)) {
       await updateProductCategory(
         supabase,
         productId,
@@ -1140,7 +1129,7 @@ export async function importInvoiceLines(
       const existing = variantByEan.get(line.ean);
       if (existing) {
         if (addStock) {
-          const nextQty = mode === "set" ? line.qty : existing.stock_quantity + line.qty;
+          const nextQty = existing.stock_quantity + line.qty;
           const { error } = await supabase
             .from("product_variants")
             .update({
