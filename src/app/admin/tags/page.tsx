@@ -7,13 +7,7 @@ import { Printer, Search } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import type { CompleteProduct, ProductVariant } from "@/types/product";
 import { buildHangTag, type HangTag } from "@/lib/storeTag";
-import {
-  TAG_HEIGHT_MM,
-  chunkHangTagRows,
-  printHangTags,
-  rowsPerSheet,
-  sheetHeightMm,
-} from "@/lib/printHangTags";
+import { TAG_HEIGHT_MM, chunkHangTagRows, printHangTags, rowsPerSheet } from "@/lib/printHangTags";
 import { ProductHangTag } from "@/components/admin/ProductHangTag";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -130,35 +124,24 @@ function HangTagPages({
 
   return (
     <>
-      {pages.map((pageRows, pageIndex) => {
-        const height = sheetHeightMm(pageRows.length, align.y, align.pitch);
-        return (
-          <div
-            key={pageIndex}
-            className="tag-print-page"
-            data-sheet-height={height}
-            style={{
-              height: `${height}mm`,
-              paddingTop: `${align.y}mm`,
-              paddingLeft: `${align.x}mm`,
-            }}
-          >
-            {pageRows.map((row, rowIndex) => (
-              <div
-                key={rowIndex}
-                className="tag-print-row"
-                style={{
-                  marginBottom:
-                    rowIndex < pageRows.length - 1 ? `${pitch - TAG_HEIGHT_MM}mm` : 0,
-                }}
-              >
-                <div className="tag-slot">{row.left ? <ProductHangTag tag={row.left} /> : null}</div>
-                <div className="tag-slot">{row.right ? <ProductHangTag tag={row.right} /> : null}</div>
-              </div>
-            ))}
-          </div>
-        );
-      })}
+      {pages.map((pageRows, pageIndex) => (
+        <div
+          key={pageIndex}
+          className="tag-print-page"
+          style={{ paddingTop: `${align.y}mm`, paddingLeft: `${align.x}mm` }}
+        >
+          {pageRows.map((row, rowIndex) => (
+            <div
+              key={rowIndex}
+              className="tag-print-row"
+              style={{ marginBottom: `${pitch - TAG_HEIGHT_MM}mm` }}
+            >
+              <div className="tag-slot">{row.left ? <ProductHangTag tag={row.left} /> : null}</div>
+              <div className="tag-slot">{row.right ? <ProductHangTag tag={row.right} /> : null}</div>
+            </div>
+          ))}
+        </div>
+      ))}
     </>
   );
 }

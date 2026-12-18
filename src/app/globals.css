@@ -213,8 +213,7 @@
   html.print-hangtags .tag-print-page {
     page: hangtag-sheet;
     width: 101.6mm;
-    /* Height is set per sheet (only the rows that have tags). A fixed 152 mm
-       page fed the blank stickers under a short run. */
+    height: 152mm; /* portrait, a hair under 152.4 so the sheet is not turned sideways */
     box-sizing: border-box;
     overflow: hidden;
     page-break-after: always;
