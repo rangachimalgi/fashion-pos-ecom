@@ -9,7 +9,7 @@ export function ProductHangTag({ tag }: { tag: HangTag }) {
     name && name.toUpperCase() !== tag.code.toUpperCase() ? `${tag.code} ${name}` : tag.code;
 
   return (
-    <div className="product-hang-tag box-border flex h-[24.6mm] w-[45mm] flex-col overflow-hidden bg-white px-[1.2mm] pt-[3.6mm] pb-[0.4mm] text-black font-[Arial,Helvetica,sans-serif]">
+    <div className="product-hang-tag box-border flex h-[24.6mm] w-[45mm] flex-col overflow-hidden bg-white px-[1.2mm] pt-[5mm] pb-[0.4mm] text-black font-[Arial,Helvetica,sans-serif]">
       <p className="truncate text-center text-[6px] font-black uppercase leading-none tracking-wide">
         {STORE_TAG_BRAND}
       </p>
