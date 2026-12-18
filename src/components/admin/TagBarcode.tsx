@@ -23,8 +23,9 @@ export function TagBarcode({ value }: { value: string }) {
     if (w && h) svg.setAttribute("viewBox", `0 0 ${parseFloat(w)} ${parseFloat(h)}`);
     svg.removeAttribute("width");
     svg.removeAttribute("height");
-    svg.setAttribute("preserveAspectRatio", "none");
+    // meet keeps every bar inside the box. none was stretching them past the sticker.
+    svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
   }, [value]);
 
-  return <svg ref={ref} className="h-[8mm] w-[40mm] max-w-full" />;
+  return <svg ref={ref} className="h-[10mm] w-full max-w-full" />;
 }
