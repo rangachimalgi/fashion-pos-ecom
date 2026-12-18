@@ -25,12 +25,35 @@ export function rowsPerSheet(pitchMm: number, topMm: number) {
   return Math.max(1, Math.floor(room / pitch) + 1);
 }
 
+/**
+ * How far the printer should feed for this many sticker rows.
+ * A full sheet stays on the driver page. A short run stops after the last
+ * printed row, so the blank stickers under it are not pulled out.
+ */
+export function sheetHeightMm(rowCount: number, topMm: number, pitchMm: number) {
+  const pitch = Math.max(TAG_HEIGHT_MM + 0.5, pitchMm);
+  const top = Math.max(0, topMm);
+  const rows = Math.max(1, rowCount);
+  const throughLastGap = top + rows * pitch;
+  const throughLastSticker = top + (rows - 1) * pitch + TAG_HEIGHT_MM;
+  const used = throughLastGap <= PAGE_HEIGHT_MM ? throughLastGap : throughLastSticker;
+  return Math.round(Math.min(PAGE_HEIGHT_MM, used) * 10) / 10;
+}
+
 export function printHangTags() {
   const previousTitle = document.title;
   const style = document.createElement("style");
   style.setAttribute("data-hangtags-print", "true");
-  // Match the driver's USER paper exactly (4x6 in, portrait) so nothing gets rotated.
-  style.textContent = "@media print { @page hangtag-sheet { size: 101.6mm 152.4mm; margin: 0; } }";
+  const pages = [...document.querySelectorAll<HTMLElement>(".tag-print-page")];
+  const rules = pages.map((page, index) => {
+    const name = `hangtag-p${index}`;
+    page.style.setProperty("page", name);
+    const height = page.dataset.sheetHeight || String(PAGE_HEIGHT_MM);
+    // A hair taller than the box so rounding never spills a blank sheet.
+    const paper = Math.min(152.4, Number(height) + 0.4);
+    return `@page ${name} { size: 101.6mm ${paper}mm; margin: 0; }`;
+  });
+  style.textContent = `@media print { ${rules.join("\n")} }`;
   document.head.appendChild(style);
   document.documentElement.classList.add("print-hangtags");
   document.title = " ";

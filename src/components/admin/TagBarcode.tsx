@@ -27,5 +27,5 @@ export function TagBarcode({ value }: { value: string }) {
     svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
   }, [value]);
 
-  return <svg ref={ref} className="h-[10mm] w-full max-w-full" />;
+  return <svg ref={ref} className="h-[8mm] w-full max-w-full" />;
 }
