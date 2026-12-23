@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { Image } from "expo-image";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { StoreHeader } from "@/components/StoreHeader";
 import { colors, radius } from "@/constants/theme";
 import { submitOnlineOrder } from "@/lib/checkout";
 import { getProductPrimaryImage, resolveImageSource } from "@/lib/productImages";
@@ -66,6 +67,7 @@ export default function BagScreen() {
   if (receipt) {
     return (
       <SafeAreaView style={styles.safe} edges={["top"]}>
+        <StoreHeader />
         <View style={styles.receipt}>
           <Text style={styles.title}>Order placed</Text>
           <Text style={styles.sub}>#{receipt.orderId.slice(0, 8)}</Text>
@@ -80,6 +82,7 @@ export default function BagScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
+      <StoreHeader />
       <View style={styles.header}>
         <Text style={styles.title}>Bag</Text>
         <Text style={styles.sub}>
@@ -175,8 +178,14 @@ export default function BagScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
-  header: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 },
-  title: { fontSize: 24, fontWeight: "900", color: colors.text },
+  header: { paddingHorizontal: 12, paddingTop: 16, paddingBottom: 8 },
+  title: {
+    fontSize: 16,
+    fontWeight: "800",
+    letterSpacing: 1.2,
+    textTransform: "uppercase",
+    color: colors.text,
+  },
   sub: { marginTop: 4, color: colors.textMuted },
   content: { padding: 16, paddingBottom: 40, gap: 14 },
   line: {
@@ -232,7 +241,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
     height: 52,
     borderRadius: radius.md,
-    backgroundColor: colors.rose,
+    backgroundColor: colors.brand,
     alignItems: "center",
     justifyContent: "center",
   },

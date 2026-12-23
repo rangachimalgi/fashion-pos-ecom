@@ -1,7 +1,9 @@
 import { useMemo } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
-import { Stack, useLocalSearchParams } from "expo-router";
-import { ProductCard } from "@/components/ProductCard";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { useLocalSearchParams } from "expo-router";
+import { ProductGrid } from "@/components/ProductGrid";
+import { StoreHeader } from "@/components/StoreHeader";
 import {
   parseDepartmentSlug,
   productMatchesDepartment,
@@ -10,7 +12,6 @@ import {
 import { colors } from "@/constants/theme";
 import { useCatalog } from "@/context/CatalogContext";
 import { categoriesForDepartment } from "@/lib/catalog";
-import { useLayoutWidth } from "@/lib/layout";
 import { useShopStore } from "@/store/useShopStore";
 
 export default function ShopCategoryScreen() {
@@ -18,63 +19,74 @@ export default function ShopCategoryScreen() {
   const department = parseDepartmentSlug(String(params.department ?? ""));
   const { products, categories, loading } = useCatalog();
   const searchQuery = useShopStore((state) => state.searchQuery);
-  const width = useLayoutWidth();
-  const cardWidth = (width - 44) / 2;
+  const categorySlug = String(params.category ?? "").toLowerCase().replace(/[\s_-]/g, "");
+  const showAll = categorySlug === "all";
 
   const liveCategories = department
     ? categoriesForDepartment(department, categories)
     : [];
   const category = liveCategories.find((item) => {
-    const slug = String(params.category ?? "").toLowerCase().replace(/[\s_-]/g, "");
     return (
-      item.id.toLowerCase().replace(/[\s_-]/g, "") === slug ||
-      item.label.toLowerCase().replace(/[\s_-]/g, "") === slug
+      item.id.toLowerCase().replace(/[\s_-]/g, "") === categorySlug ||
+      item.label.toLowerCase().replace(/[\s_-]/g, "") === categorySlug
     );
   });
 
   const list = useMemo(() => {
-    if (!department || !category) return [];
+    if (!department) return [];
+    if (!showAll && !category) return [];
     const query = searchQuery.trim().toLowerCase();
     return products.filter((product) => {
       if (!productMatchesDepartment(product, department)) return false;
-      if (!productMatchesProductCategory(product, category.id)) return false;
+      if (!showAll && category && !productMatchesProductCategory(product, category.id)) {
+        return false;
+      }
       if (!query) return true;
       return (
         product.name.toLowerCase().includes(query) ||
         product.brand.toLowerCase().includes(query)
       );
     });
-  }, [products, department, category, searchQuery]);
+  }, [products, department, category, searchQuery, showAll]);
+
+  const title = department
+    ? showAll
+      ? `All ${department}`
+      : category
+        ? `${department} ${category.label}`
+        : "Shop"
+    : "Shop";
 
   return (
-    <View style={styles.safe}>
-      <Stack.Screen
-        options={{
-          title: category ? `${department} ${category.label}` : "Shop",
-        }}
-      />
+    <SafeAreaView style={styles.safe} edges={["top"]}>
+      <StoreHeader showBack title={title} />
       <ScrollView contentContainerStyle={styles.content}>
+        <Text style={styles.count}>
+          {loading ? "Loading" : `${list.length} ${list.length === 1 ? "style" : "styles"}`}
+        </Text>
         {loading ? (
           <ActivityIndicator color={colors.brand} />
         ) : list.length === 0 ? (
           <Text style={styles.empty}>No pieces in this category yet.</Text>
         ) : (
-          <View style={styles.grid}>
-            {list.map((product) => (
-              <View key={product.id} style={{ width: cardWidth }}>
-                <ProductCard product={product} />
-              </View>
-            ))}
-          </View>
+          <ProductGrid products={list} />
         )}
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 16, paddingBottom: 32 },
+  content: { paddingBottom: 32 },
+  count: {
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+    color: colors.textMuted,
+  },
   empty: { textAlign: "center", color: colors.textMuted, marginTop: 40 },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
 });

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -9,29 +9,51 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { CategoryGrid } from "@/components/CategoryGrid";
+import { useRouter } from "expo-router";
+import { CategoryChips } from "@/components/CategoryChips";
 import { DepartmentPills } from "@/components/DepartmentPills";
 import { ExploreBanners } from "@/components/ExploreBanners";
-import { ProductCard } from "@/components/ProductCard";
+import { ProductGrid } from "@/components/ProductGrid";
 import { StoreHeader } from "@/components/StoreHeader";
-import { productMatchesDepartment } from "@/constants/categories";
+import {
+  categoryToSlug,
+  departmentToSlug,
+  productMatchesDepartment,
+  productMatchesProductCategory,
+} from "@/constants/categories";
 import { colors } from "@/constants/theme";
 import { useCatalog } from "@/context/CatalogContext";
 import { categoriesForDepartment } from "@/lib/catalog";
-import { useLayoutWidth } from "@/lib/layout";
 import { useShopStore } from "@/store/useShopStore";
 
+const HOME_PRODUCT_LIMIT = 10;
+
 export default function HomeScreen() {
+  const router = useRouter();
   const { products, categories, loading, error, refresh } = useCatalog();
   const department = useShopStore((state) => state.department);
   const searchQuery = useShopStore((state) => state.searchQuery);
   const setSearchQuery = useShopStore((state) => state.setSearchQuery);
-  const width = useLayoutWidth();
-  const cardWidth = (width - 44) / 2;
+  const [chip, setChip] = useState("new");
+
+  useEffect(() => {
+    setChip("new");
+  }, [department]);
 
   const liveCategories = useMemo(
     () => categoriesForDepartment(department, categories),
     [department, categories]
+  );
+
+  const chips = useMemo(
+    () => [
+      { id: "new", label: "New" },
+      ...liveCategories.map((category) => ({
+        id: category.id,
+        label: category.label,
+      })),
+    ],
+    [liveCategories]
   );
 
   const scopedProducts = useMemo(
@@ -41,19 +63,29 @@ export default function HomeScreen() {
 
   const filteredProducts = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    const list = query
-      ? scopedProducts.filter(
-          (product) =>
-            product.name.toLowerCase().includes(query) ||
-            product.brand.toLowerCase().includes(query) ||
-            product.variants.some((variant) => variant.color.toLowerCase().includes(query))
-        )
-      : scopedProducts;
+    const list = scopedProducts.filter((product) => {
+      if (chip !== "new" && !productMatchesProductCategory(product, chip)) return false;
+      if (!query) return true;
+      return (
+        product.name.toLowerCase().includes(query) ||
+        product.brand.toLowerCase().includes(query) ||
+        product.variants.some((variant) => variant.color.toLowerCase().includes(query))
+      );
+    });
 
-    return [...list]
-      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-      .slice(0, 10);
-  }, [scopedProducts, searchQuery]);
+    return [...list].sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+  }, [scopedProducts, searchQuery, chip]);
+
+  const visibleProducts = searchQuery
+    ? filteredProducts
+    : filteredProducts.slice(0, HOME_PRODUCT_LIMIT);
+  const hasMore = !searchQuery && filteredProducts.length > HOME_PRODUCT_LIMIT;
+  const viewAllHref =
+    chip === "new"
+      ? `/shop/${departmentToSlug(department)}/all`
+      : `/shop/${departmentToSlug(department)}/${categoryToSlug(chip)}`;
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
@@ -74,37 +106,46 @@ export default function HomeScreen() {
         ) : (
           <>
             <ExploreBanners department={department} categories={liveCategories} />
-            <View style={styles.section}>
+            <CategoryChips
+              items={chips}
+              selected={chip}
+              onSelect={setChip}
+            />
+            <View style={styles.sectionHead}>
               <Text style={styles.heading}>
-                {department} · New Arrivals
-                <Text style={styles.count}> ({filteredProducts.length})</Text>
+                {searchQuery ? "Search results" : chip === "new" ? "New Arrivals" : chip}
               </Text>
               {searchQuery ? (
                 <Pressable onPress={() => setSearchQuery("")}>
                   <Text style={styles.clear}>Clear search</Text>
                 </Pressable>
               ) : null}
-              {loading ? (
-                <ActivityIndicator color={colors.brand} style={{ marginTop: 24 }} />
-              ) : filteredProducts.length === 0 ? (
-                <View style={styles.empty}>
-                  <Text style={styles.emptyText}>
-                    {searchQuery
-                      ? "No matches for your search."
-                      : `Nothing tagged for ${department} yet.`}
-                  </Text>
-                </View>
-              ) : (
-                <View style={styles.grid}>
-                  {filteredProducts.map((product) => (
-                    <View key={product.id} style={{ width: cardWidth }}>
-                      <ProductCard product={product} />
-                    </View>
-                  ))}
-                </View>
-              )}
             </View>
-            <CategoryGrid department={department} categories={liveCategories} />
+            {loading ? (
+              <ActivityIndicator color={colors.brand} style={{ marginTop: 24 }} />
+            ) : filteredProducts.length === 0 ? (
+              <View style={styles.empty}>
+                <Text style={styles.emptyText}>
+                  {searchQuery
+                    ? "No matches for your search."
+                    : `Nothing tagged for ${department} yet.`}
+                </Text>
+              </View>
+            ) : (
+              <>
+                <ProductGrid products={visibleProducts} />
+                {hasMore ? (
+                  <Pressable
+                    onPress={() => router.push(viewAllHref as never)}
+                    style={styles.viewAll}
+                  >
+                    <Text style={styles.viewAllText}>
+                      View all {filteredProducts.length} styles
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </>
+            )}
             <View style={styles.footer}>
               <Text style={styles.footerText}>Homegrown Indian brand</Text>
             </View>
@@ -118,38 +159,44 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   content: { paddingBottom: 28 },
-  section: { paddingHorizontal: 16, paddingTop: 22 },
+  sectionHead: {
+    paddingHorizontal: 12,
+    paddingBottom: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
   heading: {
     fontSize: 16,
-    fontWeight: "900",
-    letterSpacing: 1,
+    fontWeight: "800",
+    letterSpacing: 1.2,
     textTransform: "uppercase",
     color: colors.text,
   },
-  count: {
-    fontSize: 13,
-    fontWeight: "500",
-    color: colors.textSubtle,
-  },
   clear: {
-    marginTop: 6,
     color: colors.brand,
     fontSize: 12,
     fontWeight: "700",
   },
-  grid: {
-    marginTop: 16,
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 12,
+  viewAll: {
+    marginHorizontal: 12,
+    marginTop: 4,
+    height: 46,
+    borderWidth: 1,
+    borderColor: colors.text,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  viewAllText: {
+    fontSize: 12,
+    fontWeight: "800",
+    letterSpacing: 1,
+    textTransform: "uppercase",
+    color: colors.text,
   },
   empty: {
-    marginTop: 16,
+    marginHorizontal: 12,
     padding: 28,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderStyle: "dashed",
-    borderColor: colors.borderStrong,
     backgroundColor: colors.surface,
   },
   emptyText: {
@@ -160,7 +207,6 @@ const styles = StyleSheet.create({
   message: {
     margin: 16,
     padding: 20,
-    borderRadius: 16,
     backgroundColor: colors.surface,
     gap: 8,
   },
@@ -172,19 +218,18 @@ const styles = StyleSheet.create({
     backgroundColor: colors.brand,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 999,
   },
   retryText: { color: colors.white, fontWeight: "800" },
   footer: {
-    marginTop: 20,
-    backgroundColor: colors.rose,
+    marginTop: 28,
+    backgroundColor: colors.brand,
     paddingVertical: 12,
   },
   footerText: {
     textAlign: "center",
     color: colors.white,
-    fontWeight: "900",
-    letterSpacing: 2.4,
+    fontWeight: "800",
+    letterSpacing: 1.6,
     textTransform: "uppercase",
     fontSize: 11,
   },

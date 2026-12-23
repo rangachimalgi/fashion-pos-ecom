@@ -1,18 +1,21 @@
 export const colors = {
   brand: "#BB802A",
   brandSoft: "#F6E7D0",
+  brandDeep: "#8C5E1C",
   background: "#FFFFFF",
   surface: "#F8F5F1",
-  text: "#0F172A",
-  textMuted: "#64748B",
-  textSubtle: "#94A3B8",
-  border: "#F1F5F9",
-  borderStrong: "#E2E8F0",
+  text: "#111111",
+  textMuted: "#6B7280",
+  textSubtle: "#9CA3AF",
+  border: "#EEEEEE",
+  borderStrong: "#E5E5E5",
   white: "#FFFFFF",
-  rose: "#F43F5E",
+  rose: "#E11D48",
   roseSoft: "#FFF1F2",
   success: "#059669",
-  overlay: "rgba(15, 23, 42, 0.45)",
+  overlay: "rgba(17, 17, 17, 0.45)",
+  chip: "#111111",
+  promo: "#BB802A",
 } as const;
 
 export const spacing = {

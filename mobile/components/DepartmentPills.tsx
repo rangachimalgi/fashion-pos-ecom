@@ -1,4 +1,4 @@
-import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { STORE_DEPARTMENTS } from "@/constants/categories";
 import { colors } from "@/constants/theme";
 import { useShopStore } from "@/store/useShopStore";
@@ -8,50 +8,68 @@ export function DepartmentPills() {
   const setDepartment = useShopStore((state) => state.setDepartment);
 
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.row}
-    >
-      {STORE_DEPARTMENTS.map((item) => {
+    <View style={styles.row}>
+      {STORE_DEPARTMENTS.map((item, index) => {
         const active = item === department;
         return (
-          <Pressable
-            key={item}
-            onPress={() => setDepartment(item)}
-            style={[styles.pill, active && styles.pillActive]}
-          >
-            <Text style={[styles.label, active && styles.labelActive]}>{item}</Text>
-          </Pressable>
+          <View key={item} style={styles.item}>
+            {index > 0 ? <View style={styles.divider} /> : null}
+            <Pressable onPress={() => setDepartment(item)} style={styles.tab}>
+              <Text style={[styles.label, active && styles.labelActive]}>{item}</Text>
+              {active ? <View style={styles.underline} /> : <View style={styles.underlineIdle} />}
+            </Pressable>
+          </View>
         );
       })}
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   row: {
-    paddingHorizontal: 16,
-    gap: 8,
-    paddingVertical: 12,
+    flexDirection: "row",
+    alignItems: "stretch",
+    justifyContent: "center",
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.borderStrong,
+    backgroundColor: colors.white,
   },
-  pill: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: colors.surface,
+  item: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
   },
-  pillActive: {
-    backgroundColor: colors.brand,
+  divider: {
+    width: StyleSheet.hairlineWidth,
+    height: 18,
+    backgroundColor: colors.borderStrong,
+  },
+  tab: {
+    flex: 1,
+    alignItems: "center",
+    paddingTop: 14,
+    paddingBottom: 10,
   },
   label: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: "800",
-    letterSpacing: 0.8,
+    letterSpacing: 1.6,
     textTransform: "uppercase",
     color: colors.textMuted,
   },
   labelActive: {
-    color: colors.white,
+    color: colors.text,
+  },
+  underline: {
+    marginTop: 8,
+    width: 28,
+    height: 2,
+    backgroundColor: colors.brand,
+  },
+  underlineIdle: {
+    marginTop: 8,
+    width: 28,
+    height: 2,
+    backgroundColor: "transparent",
   },
 });

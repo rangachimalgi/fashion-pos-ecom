@@ -20,14 +20,12 @@ export default function TabLayout() {
           fontSize: 10,
           fontWeight: "700",
           letterSpacing: 0.2,
-          textTransform: "uppercase",
-        },
-        tabBarItemStyle: {
-          flex: 1,
         },
         tabBarStyle: {
           backgroundColor: colors.white,
-          borderTopColor: colors.border,
+          borderTopColor: colors.borderStrong,
+          height: 62,
+          paddingTop: 6,
         },
       }}
     >
@@ -35,17 +33,25 @@ export default function TabLayout() {
         name="index"
         options={{
           title: "Home",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="home-outline" size={size} color={String(color)} />
+          tabBarIcon: ({ color, focused, size }) => (
+            <Ionicons
+              name={focused ? "home" : "home-outline"}
+              size={size}
+              color={String(color)}
+            />
           ),
         }}
       />
       <Tabs.Screen
         name="shop"
         options={{
-          title: "Shop",
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="grid-outline" size={size} color={String(color)} />
+          title: "Categories",
+          tabBarIcon: ({ color, focused, size }) => (
+            <Ionicons
+              name={focused ? "grid" : "grid-outline"}
+              size={size}
+              color={String(color)}
+            />
           ),
         }}
       />
@@ -54,8 +60,12 @@ export default function TabLayout() {
         options={{
           title: "Wishlist",
           tabBarBadge: wishlistCount > 0 ? wishlistCount : undefined,
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="heart-outline" size={size} color={String(color)} />
+          tabBarIcon: ({ color, focused, size }) => (
+            <Ionicons
+              name={focused ? "heart" : "heart-outline"}
+              size={size}
+              color={String(color)}
+            />
           ),
         }}
       />
@@ -64,8 +74,12 @@ export default function TabLayout() {
         options={{
           title: "Bag",
           tabBarBadge: bagCount > 0 ? bagCount : undefined,
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="bag-outline" size={size} color={String(color)} />
+          tabBarIcon: ({ color, focused, size }) => (
+            <Ionicons
+              name={focused ? "bag-handle" : "bag-handle-outline"}
+              size={size}
+              color={String(color)}
+            />
           ),
         }}
       />

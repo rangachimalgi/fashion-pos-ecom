@@ -8,41 +8,58 @@ import {
   type StoreDepartment,
 } from "@/constants/categories";
 import { colors } from "@/constants/theme";
-import { useLayoutWidth } from "@/lib/layout";
 import { resolveImageSource } from "@/lib/productImages";
 
 export function CategoryGrid({
   department,
   categories,
+  heading,
 }: {
   department: StoreDepartment;
   categories: CategoryMeta[];
+  heading?: string;
 }) {
   const router = useRouter();
-  const width = useLayoutWidth();
-  const cardWidth = (width - 44) / 2;
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.heading}>Shop by category</Text>
-      <Text style={styles.sub}>{department} picks — tap what you came for.</Text>
+      <Text style={styles.heading}>{heading ?? department}</Text>
       <View style={styles.grid}>
+        <Pressable
+          style={styles.cell}
+          onPress={() =>
+            router.push(`/shop/${departmentToSlug(department)}/all`)
+          }
+        >
+          <View style={styles.tile}>
+            <Image
+              source={resolveImageSource(categories[0]?.image)}
+              style={styles.image}
+              contentFit="cover"
+            />
+            <View style={styles.scrim} />
+            <Text style={styles.label}>All {department}</Text>
+          </View>
+        </Pressable>
         {categories.map((category) => (
           <Pressable
             key={category.id}
-            style={{ width: cardWidth }}
+            style={styles.cell}
             onPress={() =>
               router.push(
                 `/shop/${departmentToSlug(department)}/${categoryToSlug(category.id)}`
               )
             }
           >
-            <Image
-              source={resolveImageSource(category.image)}
-              style={styles.image}
-              contentFit="cover"
-            />
-            <Text style={styles.label}>{category.label}</Text>
+            <View style={styles.tile}>
+              <Image
+                source={resolveImageSource(category.image)}
+                style={styles.image}
+                contentFit="cover"
+              />
+              <View style={styles.scrim} />
+              <Text style={styles.label}>{category.label}</Text>
+            </View>
           </Pressable>
         ))}
       </View>
@@ -52,46 +69,52 @@ export function CategoryGrid({
 
 const styles = StyleSheet.create({
   wrap: {
-    paddingHorizontal: 16,
-    paddingTop: 28,
-    paddingBottom: 12,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    marginTop: 12,
+    paddingTop: 22,
+    paddingBottom: 8,
   },
   heading: {
-    textAlign: "center",
+    paddingHorizontal: 16,
+    marginBottom: 12,
     fontSize: 16,
-    fontWeight: "900",
-    letterSpacing: 1.2,
+    fontWeight: "800",
+    letterSpacing: 1.4,
     textTransform: "uppercase",
     color: colors.text,
   },
-  sub: {
-    marginTop: 4,
-    marginBottom: 18,
-    textAlign: "center",
-    fontSize: 12,
-    fontWeight: "500",
-    color: colors.textSubtle,
-  },
   grid: {
+    width: "100%",
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 12,
+    paddingHorizontal: 8,
+  },
+  cell: {
+    width: "33.333%",
+    paddingHorizontal: 4,
+    marginBottom: 8,
+  },
+  tile: {
+    aspectRatio: 1,
+    overflow: "hidden",
+    backgroundColor: colors.surface,
   },
   image: {
     width: "100%",
-    aspectRatio: 3 / 4,
-    backgroundColor: colors.surface,
+    height: "100%",
+  },
+  scrim: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: "rgba(17,17,17,0.18)",
   },
   label: {
-    marginTop: 10,
+    position: "absolute",
+    left: 6,
+    right: 6,
+    bottom: 10,
     textAlign: "center",
+    color: colors.white,
     fontSize: 11,
     fontWeight: "800",
-    letterSpacing: 1.6,
+    letterSpacing: 0.8,
     textTransform: "uppercase",
-    color: colors.text,
   },
 });

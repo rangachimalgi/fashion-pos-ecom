@@ -8,11 +8,13 @@ import {
   View,
 } from "react-native";
 import { Image } from "expo-image";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { StoreHeader } from "@/components/StoreHeader";
 import { colors, radius } from "@/constants/theme";
 import { fetchProduct } from "@/lib/catalog";
-import { useLayoutWidth } from "@/lib/layout";
+import { useMeasuredWidth } from "@/lib/layout";
 import { getProductImages, resolveImageSource } from "@/lib/productImages";
 import { useCartStore } from "@/store/useCartStore";
 import { useWishlistStore } from "@/store/useWishlistStore";
@@ -26,7 +28,7 @@ export default function ProductScreen() {
   const wishlisted = useWishlistStore((state) =>
     state.items.some((item) => item.id === id)
   );
-  const width = useLayoutWidth();
+  const { width, onLayout } = useMeasuredWidth();
 
   const [product, setProduct] = useState<CompleteProduct | null>(null);
   const [loading, setLoading] = useState(true);
@@ -79,28 +81,34 @@ export default function ProductScreen() {
 
   if (loading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator color={colors.brand} />
-      </View>
+      <SafeAreaView style={styles.safe} edges={["top"]}>
+        <StoreHeader showBack title="Product" />
+        <View style={styles.center}>
+          <ActivityIndicator color={colors.brand} />
+        </View>
+      </SafeAreaView>
     );
   }
 
   if (!product) {
     return (
-      <View style={styles.center}>
-        <Text style={styles.missing}>This piece is no longer in the shop.</Text>
-        <Pressable onPress={() => router.back()}>
-          <Text style={styles.link}>Go back</Text>
-        </Pressable>
-      </View>
+      <SafeAreaView style={styles.safe} edges={["top"]}>
+        <StoreHeader showBack title="Product" />
+        <View style={styles.center}>
+          <Text style={styles.missing}>This piece is no longer in the shop.</Text>
+          <Pressable onPress={() => router.back()}>
+            <Text style={styles.link}>Go back</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
     );
   }
 
   const images = getProductImages(product);
 
   return (
-    <View style={styles.safe}>
-      <Stack.Screen options={{ title: product.name }} />
+    <SafeAreaView style={styles.safe} edges={["top"]} onLayout={onLayout}>
+      <StoreHeader showBack title={product.name} />
       <ScrollView contentContainerStyle={styles.content}>
         <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>
           {(images.length ? images : [null]).map((image, index) => (
@@ -235,7 +243,7 @@ export default function ProductScreen() {
           ) : null}
         </View>
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -294,7 +302,7 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 52,
     borderRadius: radius.md,
-    backgroundColor: colors.rose,
+    backgroundColor: colors.brand,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",

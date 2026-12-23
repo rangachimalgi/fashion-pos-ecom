@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { colors, radius } from "@/constants/theme";
+import { colors } from "@/constants/theme";
 import { productTypeLabel } from "@/constants/categories";
 import { getProductPrimaryImage, resolveImageSource } from "@/lib/productImages";
 import { useWishlistStore } from "@/store/useWishlistStore";
@@ -34,6 +34,11 @@ export function ProductCard({ product }: { product: Product }) {
             <Text style={styles.placeholderText}>No photo yet</Text>
           </View>
         )}
+        {typeLabel ? (
+          <View style={styles.fitBadge}>
+            <Text style={styles.fitBadgeText}>{typeLabel}</Text>
+          </View>
+        ) : null}
         <Pressable
           onPress={() => toggle(product)}
           hitSlop={8}
@@ -42,35 +47,32 @@ export function ProductCard({ product }: { product: Product }) {
         >
           <Ionicons
             name={saved ? "heart" : "heart-outline"}
-            size={16}
+            size={18}
             color={saved ? colors.rose : colors.text}
           />
         </Pressable>
       </View>
-      <Text style={styles.brand} numberOfLines={1}>
-        {product.brand}
-      </Text>
-      <Text style={styles.name} numberOfLines={1}>
+      <Text style={styles.name} numberOfLines={2}>
         {product.name}
       </Text>
-      {typeLabel ? <Text style={styles.type}>{typeLabel}</Text> : null}
+      <Text style={styles.meta} numberOfLines={1}>
+        {product.brand}
+        {typeLabel ? ` ${typeLabel}` : ""}
+      </Text>
       <Text style={styles.price}>₹{product.base_price}</Text>
+      <Text style={styles.tax}>Price incl. of all taxes</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    flex: 1,
-    gap: 4,
+    width: "100%",
   },
   imageWrap: {
     aspectRatio: 3 / 4,
-    borderRadius: radius.md,
     overflow: "hidden",
     backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
   },
   image: {
     width: "100%",
@@ -88,38 +90,51 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     textAlign: "center",
   },
-  heart: {
+  fitBadge: {
     position: "absolute",
     top: 8,
-    right: 8,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    left: 8,
     backgroundColor: "rgba(255,255,255,0.92)",
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+  },
+  fitBadgeText: {
+    fontSize: 8,
+    fontWeight: "800",
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
+    color: colors.text,
+  },
+  heart: {
+    position: "absolute",
+    right: 8,
+    bottom: 8,
+    width: 28,
+    height: 28,
     alignItems: "center",
     justifyContent: "center",
   },
-  brand: {
-    marginTop: 4,
-    fontSize: 13,
-    fontWeight: "800",
-    color: colors.text,
-  },
   name: {
+    marginTop: 8,
+    fontSize: 13,
+    fontWeight: "700",
+    color: colors.text,
+    lineHeight: 17,
+  },
+  meta: {
+    marginTop: 2,
     fontSize: 12,
-    fontWeight: "500",
     color: colors.textMuted,
   },
-  type: {
-    fontSize: 10,
-    fontWeight: "600",
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
-    color: colors.textSubtle,
-  },
   price: {
+    marginTop: 4,
     fontSize: 14,
     fontWeight: "800",
     color: colors.text,
+  },
+  tax: {
+    marginTop: 1,
+    fontSize: 10,
+    color: colors.textSubtle,
   },
 });

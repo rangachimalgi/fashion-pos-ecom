@@ -35,14 +35,8 @@ export default function RootLayout() {
             }}
           >
             <Stack.Screen name="(tabs)" />
-            <Stack.Screen
-              name="product/[id]"
-              options={{ headerShown: true, title: "Product", headerTintColor: colors.text }}
-            />
-            <Stack.Screen
-              name="shop/[department]/[category]"
-              options={{ headerShown: true, title: "Shop", headerTintColor: colors.text }}
-            />
+            <Stack.Screen name="product/[id]" />
+            <Stack.Screen name="shop/[department]/[category]" />
           </Stack>
         </View>
       </View>

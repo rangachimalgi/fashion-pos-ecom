@@ -16,8 +16,8 @@ import {
   type CategoryMeta,
   type StoreDepartment,
 } from "@/constants/categories";
-import { colors, radius } from "@/constants/theme";
-import { useLayoutWidth } from "@/lib/layout";
+import { colors } from "@/constants/theme";
+import { useMeasuredWidth } from "@/lib/layout";
 import { resolveImageSource } from "@/lib/productImages";
 
 export function ExploreBanners({
@@ -28,19 +28,18 @@ export function ExploreBanners({
   categories: CategoryMeta[];
 }) {
   const router = useRouter();
-  const width = useLayoutWidth();
-  const bannerWidth = width - 32;
+  const { width, onLayout } = useMeasuredWidth();
   const [index, setIndex] = useState(0);
 
   const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const next = Math.round(event.nativeEvent.contentOffset.x / bannerWidth);
+    const next = Math.round(event.nativeEvent.contentOffset.x / width);
     if (next !== index) setIndex(next);
   };
 
   if (categories.length === 0) return null;
 
   return (
-    <View style={styles.wrap}>
+    <View onLayout={onLayout}>
       <ScrollView
         horizontal
         pagingEnabled
@@ -56,20 +55,21 @@ export function ExploreBanners({
                 `/shop/${departmentToSlug(department)}/${categoryToSlug(category.id)}`
               )
             }
-            style={[styles.banner, { width: bannerWidth, backgroundColor: category.accentSoft }]}
+            style={[styles.banner, { width }]}
           >
-            <View style={styles.copy}>
-              <Text style={[styles.kicker, { color: category.accent }]}>
-                {department} · New drop
-              </Text>
-              <Text style={styles.title}>Explore {category.label}</Text>
-              <Text style={styles.tagline}>{category.tagline}</Text>
-            </View>
             <Image
               source={resolveImageSource(category.image)}
               style={styles.image}
               contentFit="cover"
             />
+            <View style={styles.scrim} />
+            <View style={styles.copy}>
+              <Text style={styles.kicker}>Explore</Text>
+              <Text style={styles.title}>{category.label}</Text>
+              <Text style={styles.tagline}>
+                {department} · {category.tagline || "New drop"}
+              </Text>
+            </View>
           </Pressable>
         ))}
       </ScrollView>
@@ -86,47 +86,51 @@ export function ExploreBanners({
 }
 
 const styles = StyleSheet.create({
-  wrap: {
-    paddingHorizontal: 16,
-    gap: 10,
-  },
   banner: {
-    minHeight: 220,
-    borderRadius: radius.xl,
-    overflow: "hidden",
+    height: 320,
+    backgroundColor: colors.surface,
+  },
+  image: {
+    ...StyleSheet.absoluteFill,
+  },
+  scrim: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: "rgba(17,17,17,0.28)",
   },
   copy: {
-    paddingHorizontal: 20,
-    paddingTop: 22,
-    paddingBottom: 12,
-    gap: 8,
+    position: "absolute",
+    left: 20,
+    right: 20,
+    bottom: 28,
   },
   kicker: {
-    alignSelf: "flex-start",
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 1.4,
+    color: colors.white,
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 2,
     textTransform: "uppercase",
   },
   title: {
-    fontSize: 28,
+    marginTop: 4,
+    color: colors.white,
+    fontSize: 36,
     fontWeight: "900",
-    color: colors.text,
+    letterSpacing: 1,
     textTransform: "uppercase",
   },
   tagline: {
-    fontSize: 13,
-    fontWeight: "500",
-    color: colors.textMuted,
-  },
-  image: {
-    width: "100%",
-    height: 140,
+    marginTop: 8,
+    color: colors.white,
+    fontSize: 12,
+    fontWeight: "600",
+    letterSpacing: 1.2,
+    textTransform: "uppercase",
   },
   dots: {
     flexDirection: "row",
     justifyContent: "center",
     gap: 6,
+    paddingVertical: 12,
   },
   dot: {
     width: 6,
@@ -135,7 +139,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.borderStrong,
   },
   dotActive: {
-    width: 16,
-    backgroundColor: colors.brand,
+    backgroundColor: colors.text,
   },
 });
