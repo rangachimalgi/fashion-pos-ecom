@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { TaxInvoiceReceipt } from "@/components/pos/TaxInvoiceReceipt";
 import type { PosReceipt } from "@/lib/posReceipt";
 import { getReceiptTerms, DEFAULT_RECEIPT_TERMS } from "@/lib/receiptSettings";
@@ -144,13 +144,44 @@ export function PosReceiptPreview({
     };
   }, [receipt.terms]);
 
-  const printReceipt = () => {
+  const printReceipt = useCallback(() => {
     const previousTitle = document.title;
     document.title = " ";
     document.documentElement.classList.add("print-receipt");
     window.print();
     document.title = previousTitle;
-  };
+  }, []);
+
+  // Enter / P prints the invoice. Ctrl+P (Cmd+P on a Mac) does the same, so
+  // the browser print uses the 80 mm receipt layout. Esc closes the preview.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      const typing =
+        Boolean(target) &&
+        (target?.tagName === "INPUT" ||
+          target?.tagName === "TEXTAREA" ||
+          Boolean(target?.isContentEditable));
+
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "p" && !event.altKey) {
+        event.preventDefault();
+        printReceipt();
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (typing || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key === "Enter" || event.key === "p" || event.key === "P") {
+        event.preventDefault();
+        printReceipt();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose, printReceipt]);
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-neutral-950/80 p-6 backdrop-blur-sm print:static print:inset-auto print:overflow-visible print:bg-white print:p-0 print:backdrop-blur-none">
@@ -160,17 +191,22 @@ export function PosReceiptPreview({
             type="button"
             onClick={printReceipt}
             className="flex-1 rounded-full bg-[#d4a574] py-2 text-sm font-semibold text-neutral-950"
+            title="Print (Enter)"
           >
-            Print
+            Print · Enter
           </button>
           <button
             type="button"
             onClick={onClose}
             className="flex-1 rounded-full bg-white/90 py-2 text-sm font-semibold text-neutral-900"
+            title="Close (Esc)"
           >
-            {posted ? "Done" : "Close"}
+            {posted ? "Done · Esc" : "Close · Esc"}
           </button>
         </div>
+        <p className="no-print mb-2 text-center font-sans text-[11px] text-white/60 print:hidden">
+          Enter or Ctrl+P to print
+        </p>
         {posted ? <SendBill receipt={receipt} /> : null}
         {posted ? null : (
           <p className="no-print mb-2 text-center font-sans text-[11px] text-amber-200/90 print:hidden">

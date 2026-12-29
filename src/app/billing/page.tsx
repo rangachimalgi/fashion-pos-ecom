@@ -824,6 +824,18 @@ export default function BillingTerminal() {
     }
   };
 
+  // F8 closes the bill, same as the green button. Enter then prints the invoice.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'F8' || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (receipt) return;
+      event.preventDefault();
+      void handleCloseInvoice();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
   return (
     <div className="flex h-screen bg-slate-900 text-white font-mono p-6 gap-6 print:block print:h-auto print:bg-white print:p-0">
       
@@ -1698,6 +1710,7 @@ export default function BillingTerminal() {
                   (returnLines.length === 0 || newTotal + 0.001 < credit))
               }
               onClick={handleCloseInvoice}
+              title="Close and print (F8)"
               className="w-full rounded-md bg-emerald-500 py-2.5 font-sans text-sm font-semibold tracking-wide text-slate-950 transition hover:bg-emerald-400 active:scale-[0.99] disabled:bg-slate-700 disabled:text-slate-500"
             >
               {submitting
@@ -1707,10 +1720,10 @@ export default function BillingTerminal() {
                     ? "Saving…"
                     : "Posting…"
                 : exchangingOrder
-                  ? "Complete & print"
+                  ? "Complete & print · F8"
                   : editingOrder
-                    ? "Save & print"
-                    : "Close & print"}
+                    ? "Save & print · F8"
+                    : "Close & print · F8"}
             </button>
           </div>
         </div>

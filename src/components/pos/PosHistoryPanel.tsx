@@ -21,6 +21,15 @@ function currentMonthValue() {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 }
 
+type PayFilter = "ALL" | "CASH" | "UPI" | "SPLIT";
+
+const PAY_FILTERS: Array<{ id: PayFilter; label: string }> = [
+  { id: "ALL", label: "ALL" },
+  { id: "CASH", label: "CASH" },
+  { id: "UPI", label: "UPI" },
+  { id: "SPLIT", label: "SPLIT" },
+];
+
 export function PosHistoryPanel({
   attendedBy,
   role,
@@ -41,6 +50,7 @@ export function PosHistoryPanel({
 }) {
   const [range, setRange] = useState<"month" | "all">("month");
   const [month, setMonth] = useState(currentMonthValue);
+  const [payFilter, setPayFilter] = useState<PayFilter>("ALL");
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -83,7 +93,14 @@ export function PosHistoryPanel({
     load();
   }, [load]);
 
-  const total = orders.reduce((sum, order) => sum + Number(order.total_amount), 0);
+  const visible = useMemo(
+    () =>
+      payFilter === "ALL"
+        ? orders
+        : orders.filter((order) => order.payment_method === payFilter),
+    [orders, payFilter]
+  );
+  const total = visible.reduce((sum, order) => sum + Number(order.total_amount), 0);
 
   const closeDeleteDialog = () => {
     setDeleting(null);
@@ -152,8 +169,25 @@ export function PosHistoryPanel({
           </label>
         ) : null}
         <p className="ml-auto font-sans text-xs text-slate-400">
-          {loading ? "…" : `${orders.length} bills · ${formatInr(total)}`}
+          {loading ? "…" : `${visible.length} bills · ${formatInr(total)}`}
         </p>
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        {PAY_FILTERS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setPayFilter(item.id)}
+            className={`rounded-lg border px-3 py-1.5 text-xs font-black tracking-wider ${
+              payFilter === item.id
+                ? "border-emerald-400 bg-emerald-600 text-white"
+                : "border-slate-600 bg-slate-900 text-slate-400"
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
       </div>
 
       {error ? <p className="mb-3 whitespace-pre-wrap font-sans text-xs text-rose-400">{error}</p> : null}
@@ -162,8 +196,12 @@ export function PosHistoryPanel({
       <div className="min-h-0 flex-1 overflow-y-auto">
         {loading ? (
           <p className="font-sans text-sm text-slate-500">Loading POS invoices…</p>
-        ) : orders.length === 0 ? (
-          <p className="font-sans text-sm text-slate-500">No POS invoices in this range.</p>
+        ) : visible.length === 0 ? (
+          <p className="font-sans text-sm text-slate-500">
+            {payFilter === "ALL"
+              ? "No POS invoices in this range."
+              : `No ${payFilter.toLowerCase()} invoices in this range.`}
+          </p>
         ) : (
           <table className="w-full text-left text-sm">
             <thead className="sticky top-0 bg-slate-800 text-xs uppercase tracking-wider text-slate-500">
@@ -178,7 +216,7 @@ export function PosHistoryPanel({
               </tr>
             </thead>
             <tbody>
-              {orders.map((order) => (
+              {visible.map((order) => (
                 <tr key={order.id} className="border-t border-slate-700">
                   <td className="py-3 font-mono text-emerald-300">{shortOrderId(order.id)}</td>
                   <td className="py-3 font-sans text-xs text-slate-300">
