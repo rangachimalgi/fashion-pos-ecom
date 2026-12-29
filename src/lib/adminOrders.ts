@@ -40,6 +40,8 @@ type OrderRow = {
   exchange_of?: string | null;
   coupon_code?: string | null;
   coupon_discount?: number | string | null;
+  cash_amount?: number | string | null;
+  upi_amount?: number | string | null;
   order_items?: LineRow[] | null;
 };
 
@@ -75,34 +77,46 @@ function normalizeLine(row: LineRow): OrderLineItem | null {
   };
 }
 
-function looksLikeLineItems(value: unknown): value is LineRow[] {
-  return (
-    Array.isArray(value) &&
-    value.some((item) => item && typeof item === "object" && "variant_id" in item)
-  );
+const ORDER_ITEMS_SELECT =
+  "order_items(variant_id, quantity, price_at_purchase, product_variants(size, color, barcode, products(name, brand, base_price, style_code)))";
+
+const IN_CHUNK = 150;
+
+function chunks<T>(items: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
+function lineNeedsProduct(line: OrderLineItem) {
+  return !line.product_name || !line.barcode || line.base_price == null;
 }
 
 async function enrichBareLines(
   supabase: SupabaseClient,
   lines: OrderLineItem[]
 ): Promise<OrderLineItem[]> {
-  if (!lines.length) return lines;
+  const needy = lines.filter(lineNeedsProduct);
+  if (!needy.length) return lines;
 
-  const variantIds = [...new Set(lines.map((line) => line.variant_id))];
-  const { data } = await supabase
-    .from("product_variants")
-    .select("id, size, color, barcode, products(name, brand, base_price, style_code)")
-    .in("id", variantIds);
+  const variantIds = [...new Set(needy.map((line) => line.variant_id))];
+  const rows: Array<{
+    id: string;
+    size?: string | null;
+    color?: string | null;
+    barcode?: string | null;
+    products?: VariantProduct | VariantProduct[] | null;
+  }> = [];
 
-  const map = new Map(
-    ((data ?? []) as Array<{
-      id: string;
-      size?: string | null;
-      color?: string | null;
-      barcode?: string | null;
-      products?: VariantProduct | VariantProduct[] | null;
-    }>).map((row) => [row.id, row])
-  );
+  for (const chunk of chunks(variantIds, IN_CHUNK)) {
+    const { data } = await supabase
+      .from("product_variants")
+      .select("id, size, color, barcode, products(name, brand, base_price, style_code)")
+      .in("id", chunk);
+    rows.push(...((data ?? []) as typeof rows));
+  }
+
+  const map = new Map(rows.map((row) => [row.id, row]));
 
   return lines.map((line) => {
     const variant = map.get(line.variant_id);
@@ -130,7 +144,7 @@ async function loadItemsForOrders(
   const itemsByOrder = new Map<string, OrderLineItem[]>();
 
   for (const order of orders) {
-    if (looksLikeLineItems(order.order_items)) {
+    if (Array.isArray(order.order_items)) {
       itemsByOrder.set(
         order.id,
         order.order_items.map(normalizeLine).filter((item): item is OrderLineItem => !!item)
@@ -140,29 +154,33 @@ async function loadItemsForOrders(
 
   const missingIds = orders.map((order) => order.id).filter((id) => !itemsByOrder.has(id));
 
-  if (missingIds.length) {
+  for (const chunk of chunks(missingIds, IN_CHUNK)) {
     const { data, error } = await supabase
       .from("order_items")
       .select("order_id, variant_id, quantity, price_at_purchase, product_variants(size, color, barcode, products(name, brand, base_price, style_code))")
-      .in("order_id", missingIds);
+      .in("order_id", chunk);
 
-    if (!error && data) {
-      for (const row of data as Array<LineRow & { order_id?: string }>) {
-        const orderId = row.order_id ? String(row.order_id) : "";
-        const line = normalizeLine(row);
-        if (!orderId || !line) continue;
-        const current = itemsByOrder.get(orderId) ?? [];
-        current.push(line);
-        itemsByOrder.set(orderId, current);
-      }
+    if (error || !data) continue;
+    for (const row of data as Array<LineRow & { order_id?: string }>) {
+      const orderId = row.order_id ? String(row.order_id) : "";
+      const line = normalizeLine(row);
+      if (!orderId || !line) continue;
+      const current = itemsByOrder.get(orderId) ?? [];
+      current.push(line);
+      itemsByOrder.set(orderId, current);
     }
   }
 
+  const allLines = [...itemsByOrder.values()].flat();
+  const enriched = await enrichBareLines(supabase, allLines);
+  const byKey = new Map<string, OrderLineItem[]>();
+  let offset = 0;
   for (const [orderId, lines] of itemsByOrder) {
-    itemsByOrder.set(orderId, await enrichBareLines(supabase, lines));
+    byKey.set(orderId, enriched.slice(offset, offset + lines.length));
+    offset += lines.length;
   }
 
-  return itemsByOrder;
+  return byKey;
 }
 
 function shippingFromRow(order: OrderRow): ShippingDetails | null {
@@ -194,6 +212,8 @@ function toAdminOrder(order: OrderRow, items: OrderLineItem[]): AdminOrder {
       : Number(order.total_amount ?? 0),
     payment_method: order.payment_method || "—",
     source: order.source || "—",
+    cash_amount: Number(order.cash_amount ?? 0),
+    upi_amount: Number(order.upi_amount ?? 0),
     created_at: order.created_at ?? null,
     item_count: items.reduce((sum, line) => sum + Number(line.quantity), 0),
     items,
@@ -210,17 +230,25 @@ export async function listAdminOrders(
   supabase: SupabaseClient,
   options?: { source?: OrderSource; from?: string; to?: string }
 ): Promise<AdminOrder[]> {
-  let query = supabase.from("orders").select("*");
+  const nestedSelect = `*, ${ORDER_ITEMS_SELECT}`;
+  let query = supabase.from("orders").select(nestedSelect);
   if (options?.source) query = query.eq("source", options.source);
   if (options?.from) query = query.gte("created_at", options.from);
   if (options?.to) query = query.lt("created_at", options.to);
 
   let { data, error } = await query.order("created_at", { ascending: false });
 
-  if (error && error.message.toLowerCase().includes("created_at")) {
+  if (error) {
     let fallback = supabase.from("orders").select("*");
     if (options?.source) fallback = fallback.eq("source", options.source);
-    ({ data, error } = await fallback.order("id", { ascending: false }));
+    if (options?.from) fallback = fallback.gte("created_at", options.from);
+    if (options?.to) fallback = fallback.lt("created_at", options.to);
+    const retry = await fallback.order(
+      error.message.toLowerCase().includes("created_at") ? "id" : "created_at",
+      { ascending: false }
+    );
+    data = retry.data;
+    error = retry.error;
   }
 
   if (error) {
@@ -243,7 +271,17 @@ export async function getAdminOrder(
   supabase: SupabaseClient,
   id: string
 ): Promise<AdminOrder | null> {
-  const { data, error } = await supabase.from("orders").select("*").eq("id", id).maybeSingle();
+  let { data, error } = await supabase
+    .from("orders")
+    .select(`*, ${ORDER_ITEMS_SELECT}`)
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) {
+    const retry = await supabase.from("orders").select("*").eq("id", id).maybeSingle();
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (error) {
     const extra =

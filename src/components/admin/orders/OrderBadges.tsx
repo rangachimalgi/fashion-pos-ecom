@@ -1,4 +1,4 @@
-import { Banknote, Smartphone } from "lucide-react";
+import { Banknote, Smartphone, Wallet } from "lucide-react";
 import { paymentLabel, sourceLabel } from "@/lib/formatOrder";
 import type { AdminOrder } from "@/types/order";
 import { cn } from "@/lib/utils";
@@ -20,17 +20,25 @@ export function ChannelBadge({ source }: { source: AdminOrder["source"] }) {
 export function PaymentTag({
   method,
   source,
+  cashAmount,
+  upiAmount,
   className,
 }: {
   method: AdminOrder["payment_method"];
   source?: AdminOrder["source"];
+  cashAmount?: number | null;
+  upiAmount?: number | null;
   className?: string;
 }) {
-  const Icon = method === "UPI" ? Smartphone : Banknote;
+  const Icon = method === "UPI" ? Smartphone : method === "SPLIT" ? Wallet : Banknote;
+  const label =
+    method === "SPLIT" && (Number(cashAmount) > 0 || Number(upiAmount) > 0)
+      ? `Cash ₹${Number(cashAmount ?? 0).toLocaleString("en-IN")} + UPI ₹${Number(upiAmount ?? 0).toLocaleString("en-IN")}`
+      : paymentLabel(method, source);
   return (
     <span className={cn("inline-flex items-center gap-1.5 text-sm text-foreground/80", className)}>
       <Icon className="size-3.5 text-muted-foreground" aria-hidden />
-      {paymentLabel(method, source)}
+      {label}
     </span>
   );
 }

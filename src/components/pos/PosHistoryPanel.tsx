@@ -5,6 +5,7 @@ import { Calendar } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { listAdminOrders } from "@/lib/adminOrders";
 import { formatInr, formatOrderTime, shortOrderId } from "@/lib/formatOrder";
+import { formatPosPayment } from "@/lib/posPayment";
 import { buildPosReceiptFromOrder } from "@/lib/posReceipt";
 import { deletePosOrder } from "@/lib/posOrderMutations";
 import { canExchangeOrder } from "@/lib/posExchange";
@@ -63,18 +64,14 @@ export function PosHistoryPanel({
     setLoading(true);
     setError(null);
     try {
-      const rows = await listAdminOrders(supabase, { source: "POS", ...monthBounds });
+      const [rows, pending] = await Promise.all([
+        listAdminOrders(supabase, { source: "POS", ...monthBounds }),
+        listDeleteRequests(supabase, { status: "pending" }).catch(() => [] as DeleteRequest[]),
+      ]);
       setOrders(rows);
-
-      // Which bills already have a delete request waiting for an admin.
-      try {
-        const pending = await listDeleteRequests(supabase, { status: "pending" });
-        setPendingByOrder(
-          new Map(pending.filter((req) => req.order_id).map((req) => [req.order_id as string, req]))
-        );
-      } catch {
-        setPendingByOrder(new Map());
-      }
+      setPendingByOrder(
+        new Map(pending.filter((req) => req.order_id).map((req) => [req.order_id as string, req]))
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load POS history");
     } finally {
@@ -188,7 +185,9 @@ export function PosHistoryPanel({
                     {formatOrderTime(order.created_at)}
                   </td>
                   <td className="py-3 font-sans text-xs text-slate-300">{order.attended_by ?? "—"}</td>
-                  <td className="py-3 text-slate-200">{order.payment_method}</td>
+                  <td className="py-3 text-slate-200">
+                    {formatPosPayment(order.payment_method, order.cash_amount, order.upi_amount, order.source)}
+                  </td>
                   <td className="py-3 text-right text-slate-300">{order.item_count}</td>
                   <td className="py-3 text-right font-semibold text-emerald-400">
                     {formatInr(order.total_amount)}

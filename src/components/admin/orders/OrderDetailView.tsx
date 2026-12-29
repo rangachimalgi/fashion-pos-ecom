@@ -57,7 +57,12 @@ export function OrderDetailView({
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
           <h2 className="font-mono text-xl font-semibold tracking-tight">#{shortOrderId(order.id)}</h2>
           <ChannelBadge source={order.source} />
-          <PaymentTag method={order.payment_method} source={order.source} />
+          <PaymentTag
+            method={order.payment_method}
+            source={order.source}
+            cashAmount={order.cash_amount}
+            upiAmount={order.upi_amount}
+          />
           <span className="ml-auto text-sm text-muted-foreground">{formatOrderTime(order.created_at)}</span>
         </div>
       </div>
@@ -128,7 +133,13 @@ export function OrderDetailView({
           <Panel title="Summary">
             <dl className="divide-y divide-border">
               <Row label="Payment">
-                <PaymentTag method={order.payment_method} source={order.source} className="font-medium" />
+                <PaymentTag
+                  method={order.payment_method}
+                  source={order.source}
+                  cashAmount={order.cash_amount}
+                  upiAmount={order.upi_amount}
+                  className="font-medium"
+                />
               </Row>
               {order.source === "POS" ? <Row label="Attended by">{order.attended_by || "—"}</Row> : null}
               <Row label="Order ID">

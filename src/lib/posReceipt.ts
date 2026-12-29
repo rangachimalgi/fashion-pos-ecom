@@ -3,6 +3,7 @@ import type { AdminOrder } from "@/types/order";
 import { posLineTotal } from "@/lib/posPricing";
 import { STORE_RECEIPT } from "@/lib/storeReceipt";
 import { couponPricedLines, type AppliedCoupon } from "@/lib/coupons";
+import { formatPosPayment } from "@/lib/posPayment";
 
 export type ReceiptLine = {
   sl: number;
@@ -183,7 +184,7 @@ export function buildPosReceiptFromOrder(
     attendedBy,
     customerName: order.shipping?.customer_name?.trim() || null,
     customerPhone: order.shipping?.customer_phone?.trim() || null,
-    payment: String(order.payment_method),
+    payment: formatPosPayment(String(order.payment_method), order.cash_amount, order.upi_amount, order.source),
     lines,
     itemCount: lines.reduce((sum, line) => sum + line.qty, 0),
     total,

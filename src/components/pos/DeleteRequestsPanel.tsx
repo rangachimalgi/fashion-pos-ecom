@@ -8,7 +8,7 @@ import {
   type DeleteRequest,
   type DeleteRequestStatus,
 } from "@/lib/deleteRequests";
-import { formatInr, formatOrderTime, shortOrderId } from "@/lib/formatOrder";
+import { formatInr, formatOrderTime, paymentLabel, shortOrderId } from "@/lib/formatOrder";
 import { ROLE_LABEL } from "@/lib/staffRoles";
 import type { StaffRole } from "@/lib/staffAuth";
 
@@ -158,7 +158,7 @@ export function DeleteRequestsPanel({
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span className={t.id}>{billId ? shortOrderId(billId) : "—"}</span>
                   <span className={`font-sans text-xs ${t.muted}`}>
-                    {formatOrderTime(snap?.created_at ?? null)} · {snap?.payment_method}
+                    {formatOrderTime(snap?.created_at ?? null)} · {paymentLabel(snap?.payment_method ?? "—")}
                   </span>
                   <span className={`font-sans text-sm font-semibold ${t.text}`}>
                     {formatInr(Number(snap?.total_amount ?? 0))}

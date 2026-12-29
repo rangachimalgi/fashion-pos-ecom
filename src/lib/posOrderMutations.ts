@@ -3,7 +3,7 @@ import type { CartItem } from "@/store/useCartStore";
 import { clampDiscountPercent } from "@/lib/posPricing";
 import { toCheckoutError } from "@/lib/placeOrder";
 import { posCustomerShipping, validatePosCustomer } from "@/lib/shipping";
-import type { AdminOrder, PaymentMethod, ShippingDetails } from "@/types/order";
+import type { AdminOrder, PosPaymentMethod, ShippingDetails } from "@/types/order";
 import type { CompleteProduct, ProductVariant } from "@/types/product";
 
 // Stock + order changes happen inside Postgres functions (see
@@ -30,16 +30,18 @@ export async function updatePosOrder(
   supabase: SupabaseClient,
   order: AdminOrder,
   next: {
-    payment_method: PaymentMethod;
+    payment_method: PosPaymentMethod;
     items: PosOrderEditLine[];
     /** Omit / null to keep the bill's current salesperson. */
     sales_person_id?: string | null;
     /**
-     * Notes/coins for a cash bill. Leave out when the bill was already paid in
-     * cash for the same amount (the recorded cash stays as it is).
+     * Notes/coins for a cash or split bill. Leave out when the cash portion is
+     * unchanged (the recorded cash stays as it is).
      */
     cash_received?: Record<string, number> | null;
     cash_change?: Record<string, number> | null;
+    /** Split bills: rupees paid in cash. The rest is UPI. */
+    cash_amount?: number | null;
     /** Customer name + phone for the bill. */
     shipping?: Pick<ShippingDetails, "customer_name" | "customer_phone"> | null;
   }
@@ -72,9 +74,16 @@ export async function updatePosOrder(
     p_payment_method: next.payment_method,
     p_items: items,
     p_sales_person_id: next.sales_person_id ?? null,
-    p_cash_received: next.payment_method === "CASH" ? (next.cash_received ?? null) : null,
-    p_cash_change: next.payment_method === "CASH" ? (next.cash_change ?? null) : null,
+    p_cash_received:
+      next.payment_method === "CASH" || next.payment_method === "SPLIT"
+        ? (next.cash_received ?? null)
+        : null,
+    p_cash_change:
+      next.payment_method === "CASH" || next.payment_method === "SPLIT"
+        ? (next.cash_change ?? null)
+        : null,
     p_shipping: shipping,
+    ...(next.payment_method === "SPLIT" ? { p_cash_amount: next.cash_amount ?? null } : {}),
   });
   if (error) throw toCheckoutError(error);
 }

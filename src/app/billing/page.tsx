@@ -52,7 +52,16 @@ import { QuickItemPanel, type QuickItemPrefill } from '@/components/pos/QuickIte
 import { PosReceiptPreview } from '@/components/pos/PosReceiptPreview';
 import { PosHistoryPanel } from '@/components/pos/PosHistoryPanel';
 import type { CartItem } from '@/store/useCartStore';
-import type { AdminOrder, PaymentMethod } from '@/types/order';
+import {
+  cashPortionDue,
+  collectsCash,
+  formatPosPayment,
+  parseSplitCash,
+  posPaymentFromOrder,
+  splitCashProblem,
+  splitUpiRemainder,
+} from '@/lib/posPayment';
+import type { AdminOrder, PosPaymentMethod } from '@/types/order';
 import type { CompleteProduct, ProductVariant } from '@/types/product';
 import { useRouter } from 'next/navigation';
 
@@ -74,7 +83,8 @@ export default function BillingTerminal() {
     editingOrder,
     patchTicketProduct,
   } = usePosTicketStore();
-  const [paymentMode, setPaymentMode] = useState<PaymentMethod>('CASH');
+  const [paymentMode, setPaymentMode] = useState<PosPaymentMethod>('CASH');
+  const [splitCashInput, setSplitCashInput] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
@@ -85,7 +95,8 @@ export default function BillingTerminal() {
   const [knownCustomer, setKnownCustomer] = useState(false);
   const [stashedSale, setStashedSale] = useState<{
     ticket: CartItem[];
-    payment: PaymentMethod;
+    payment: PosPaymentMethod;
+    splitCash: string;
     customerName: string;
     customerPhone: string;
   } | null>(null);
@@ -143,8 +154,12 @@ export default function BillingTerminal() {
   const amountDue = Math.max(0, Math.round((newTotal - credit) * 100) / 100);
 
   // Cash side of the bill: what the customer handed over and the change given.
-  // Cash due is the amount the customer pays (full bill, or the exchange difference).
-  const cashDue = cashDueFor(exchangingOrder ? amountDue : newTotal);
+  // Cash due is the cash collected (full cash bill, the cash part of a split,
+  // or the cash part of an exchange difference).
+  const payable = exchangingOrder ? amountDue : newTotal;
+  const splitCash = parseSplitCash(splitCashInput);
+  const cashDue = cashPortionDue(paymentMode, payable, splitCash ?? 0);
+  const splitUpi = paymentMode === 'SPLIT' && splitCash != null ? splitUpiRemainder(payable, splitCash) : null;
   const tender = useCashTender(cashDue, denominations);
 
   const refreshDrawerTotal = () => {
@@ -279,7 +294,12 @@ export default function BillingTerminal() {
 
   useEffect(() => {
     if (editingOrder) {
-      setPaymentMode(editingOrder.payment_method === 'UPI' ? 'UPI' : 'CASH');
+      setPaymentMode(posPaymentFromOrder(editingOrder.payment_method));
+      setSplitCashInput(
+        editingOrder.payment_method === 'SPLIT' && editingOrder.cash_amount
+          ? String(Math.round(editingOrder.cash_amount))
+          : ''
+      );
     }
   }, [editingOrder]);
 
@@ -460,15 +480,25 @@ export default function BillingTerminal() {
       .catch(() => setKnownCustomer(false));
   };
 
-  // A bill that was already paid in cash for this same amount keeps the cash it
-  // recorded; anything else paid in cash needs the notes/coins entered.
+  // A bill that already recorded this same cash amount keeps those notes;
+  // anything else that collects cash needs the notes/coins entered.
   const cashUnchanged =
     Boolean(editingOrder) &&
     !exchangingOrder &&
-    editingOrder?.payment_method === 'CASH' &&
-    cashDueFor(Number(editingOrder?.total_amount ?? 0)) === cashDue;
+    collectsCash(paymentMode, cashDue) &&
+    editingOrder?.payment_method === paymentMode &&
+    cashPortionDue(
+      posPaymentFromOrder(editingOrder?.payment_method),
+      Number(editingOrder?.total_amount ?? 0),
+      Number(editingOrder?.cash_amount ?? 0)
+    ) === cashDue;
   // Even exchange (due ₹0) needs no cash counts.
-  const needsCashEntry = paymentMode === 'CASH' && !cashUnchanged && cashDue > 0;
+  const needsCashEntry = collectsCash(paymentMode, cashDue) && !cashUnchanged && cashDue > 0;
+  const receiptPayment = formatPosPayment(
+    paymentMode,
+    paymentMode === 'SPLIT' ? splitCash : paymentMode === 'CASH' ? cashDueFor(payable) : 0,
+    paymentMode === 'SPLIT' ? splitUpi : paymentMode === 'UPI' ? payable : 0
+  );
 
   const receiptAt = editingOrder?.created_at
     ? new Date(editingOrder.created_at)
@@ -482,7 +512,7 @@ export default function BillingTerminal() {
     setReceipt(
       buildPosReceipt(ticket, {
         orderId,
-        payment: paymentMode,
+        payment: receiptPayment,
         attendedBy: attendedName,
         customerName,
         customerPhone: normalizePhone(customerPhone) || null,
@@ -502,7 +532,7 @@ export default function BillingTerminal() {
     try {
       const nextTicket = await ticketFromOrder(supabase, order);
       if (!editingOrder && !exchangingOrder && ticket.length > 0) {
-        setStashedSale({ ticket, payment: paymentMode, customerName, customerPhone });
+        setStashedSale({ ticket, payment: paymentMode, splitCash: splitCashInput, customerName, customerPhone });
       }
       replaceTicket(nextTicket);
       setEditingOrder(order);
@@ -515,7 +545,12 @@ export default function BillingTerminal() {
       resetCustomerExtras();
       lookupCustomer(order.shipping?.customer_phone ?? '', false);
       tender.reset();
-      setPaymentMode(order.payment_method === 'UPI' ? 'UPI' : 'CASH');
+      setPaymentMode(posPaymentFromOrder(order.payment_method));
+      setSplitCashInput(
+        order.payment_method === 'SPLIT' && order.cash_amount
+          ? String(Math.round(order.cash_amount))
+          : ''
+      );
       setDeskView('sale');
       setStatus(`Editing bill ${shortOrderId(order.id)}`);
     } catch (err) {
@@ -540,7 +575,7 @@ export default function BillingTerminal() {
         return;
       }
       if (!editingOrder && !exchangingOrder && ticket.length > 0) {
-        setStashedSale({ ticket, payment: paymentMode, customerName, customerPhone });
+        setStashedSale({ ticket, payment: paymentMode, splitCash: splitCashInput, customerName, customerPhone });
       }
       replaceTicket([]);
       setEditingOrder(null);
@@ -554,6 +589,7 @@ export default function BillingTerminal() {
       lookupCustomer(order.shipping?.customer_phone ?? '', false);
       tender.reset();
       setPaymentMode('CASH');
+      setSplitCashInput('');
       setDeskView('sale');
       setStatus(`Exchange of bill ${shortOrderId(order.id)} — pick pieces coming back, then scan the new ones.`);
     } catch (err) {
@@ -565,6 +601,7 @@ export default function BillingTerminal() {
     if (stashedSale) {
       replaceTicket(stashedSale.ticket);
       setPaymentMode(stashedSale.payment);
+      setSplitCashInput(stashedSale.splitCash);
       setCustomerName(stashedSale.customerName);
       setCustomerPhone(stashedSale.customerPhone);
       setStashedSale(null);
@@ -632,11 +669,22 @@ export default function BillingTerminal() {
       return;
     }
 
+    if (paymentMode === 'SPLIT' && payable > 0) {
+      const problem = splitCashProblem(payable, splitCash);
+      if (problem) {
+        setStatus(problem);
+        return;
+      }
+    }
+
     if (needsCashEntry && !tender.valid) {
       setStatus(tender.problem);
       return;
     }
-    const cash = needsCashEntry ? tender.payload() : {};
+    const cash = {
+      ...(needsCashEntry ? tender.payload() : {}),
+      ...(paymentMode === 'SPLIT' ? { cash_amount: splitCash } : {}),
+    };
     const shipping = posCustomerShipping(customerName, customerPhone);
 
     setSubmitting(true);
@@ -688,7 +736,7 @@ export default function BillingTerminal() {
         exchangeOfBillNo = shortOrderId(exchangingOrder.id);
         setStatus(
           result.due > 0
-            ? `Exchange posted · customer pays ₹${result.due} via ${paymentMode}`
+            ? `Exchange posted · customer pays ₹${result.due} via ${receiptPayment}`
             : `Exchange posted · even swap, nothing to pay`
         );
       } else if (editingOrder) {
@@ -700,7 +748,7 @@ export default function BillingTerminal() {
           ...cash,
         });
         orderId = editingOrder.id;
-        setStatus(`Invoice ${shortOrderId(orderId)} updated via ${paymentMode}`);
+        setStatus(`Invoice ${shortOrderId(orderId)} updated via ${receiptPayment}`);
       } else {
         const payload = await placeOrder(supabase, {
           payment_method: paymentMode,
@@ -714,8 +762,8 @@ export default function BillingTerminal() {
         orderId = payload.order_id;
         setStatus(
           payload.coupon_code
-            ? `Invoice ${orderId} posted via ${paymentMode} · coupon ${payload.coupon_code} −₹${payload.coupon_discount ?? 0}`
-            : `Invoice ${orderId} posted via ${paymentMode}`
+            ? `Invoice ${orderId} posted via ${receiptPayment} · coupon ${payload.coupon_code} −₹${payload.coupon_discount ?? 0}`
+            : `Invoice ${orderId} posted via ${receiptPayment}`
         );
       }
 
@@ -738,7 +786,7 @@ export default function BillingTerminal() {
       setReceipt({
         ...buildPosReceipt(snapshot, {
           orderId,
-          payment: paymentMode,
+          payment: receiptPayment,
           attendedBy: attended,
           customerName: shipping.customer_name,
           customerPhone: shipping.customer_phone,
@@ -759,6 +807,7 @@ export default function BillingTerminal() {
       setCustomerPhone('');
       resetCustomerExtras();
       tender.reset();
+      setSplitCashInput('');
       setStashedSale(null);
       const goHistory = Boolean(editingOrder || exchangingOrder);
       clearTicket();
@@ -1457,7 +1506,7 @@ export default function BillingTerminal() {
             <p className="font-sans text-[10px] font-medium uppercase tracking-[0.16em] text-slate-500">
               Pay with
             </p>
-            <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-lg bg-slate-950/70 p-1">
+            <div className="mt-1.5 grid grid-cols-3 gap-1 rounded-lg bg-slate-950/70 p-1">
               <button
                 type="button"
                 onClick={() => setPaymentMode("CASH")}
@@ -1480,8 +1529,45 @@ export default function BillingTerminal() {
               >
                 UPI
               </button>
+              <button
+                type="button"
+                onClick={() => setPaymentMode("SPLIT")}
+                className={`rounded-md py-2 font-sans text-xs font-semibold transition ${
+                  paymentMode === "SPLIT"
+                    ? "bg-emerald-500 text-slate-950"
+                    : "text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                Split
+              </button>
             </div>
-            {paymentMode === "CASH" ? (
+            {paymentMode === "SPLIT" && payable > 0 ? (
+              <div className="mt-2 space-y-1.5 rounded-lg border border-slate-700/80 bg-slate-900/50 p-2.5">
+                <label className="block font-sans text-[10px] font-medium uppercase tracking-wider text-slate-500">
+                  Cash amount
+                  <input
+                    type="number"
+                    min={1}
+                    step={1}
+                    inputMode="numeric"
+                    value={splitCashInput}
+                    onChange={(event) => setSplitCashInput(event.target.value)}
+                    placeholder="0"
+                    className="mt-1 h-8 w-full rounded-md border border-slate-600 bg-slate-950 px-2 font-sans text-sm text-white outline-none placeholder:text-slate-600"
+                  />
+                </label>
+                <div className="flex items-center justify-between font-sans text-[11px] text-slate-400">
+                  <span>UPI (rest)</span>
+                  <span className="tabular-nums text-slate-200">
+                    {splitUpi != null && splitUpi > 0 ? formatInr(splitUpi) : "—"}
+                  </span>
+                </div>
+                {splitCashProblem(payable, splitCash) ? (
+                  <p className="font-sans text-[11px] text-amber-300">{splitCashProblem(payable, splitCash)}</p>
+                ) : null}
+              </div>
+            ) : null}
+            {paymentMode === "CASH" || paymentMode === "SPLIT" ? (
               <p className="mt-1 text-center font-sans text-[10px] text-slate-500">
                 Drawer{" "}
                 <span
@@ -1502,7 +1588,7 @@ export default function BillingTerminal() {
                 </span>
               </p>
             ) : null}
-            {paymentMode === "CASH" ? (
+            {paymentMode === "CASH" || paymentMode === "SPLIT" ? (
               drawerNotesError ? (
                 <p className="mt-1 text-center font-sans text-[10px] text-amber-300/90" title={drawerNotesError}>
                   Notes in till unavailable
@@ -1529,18 +1615,26 @@ export default function BillingTerminal() {
             ) : null}
           </div>
 
-          {paymentMode === "CASH" ? (
+          {paymentMode === "CASH" || paymentMode === "SPLIT" ? (
             needsCashEntry ? (
               <CashTender due={cashDue} denominations={denominations} tender={tender} />
-            ) : exchangingOrder && cashDue === 0 ? (
+            ) : exchangingOrder && payable === 0 ? (
               <p className="rounded-md border border-emerald-500/20 bg-emerald-500/5 px-2.5 py-2 font-sans text-[11px] text-emerald-200/90">
                 Even exchange — nothing to collect.
               </p>
-            ) : (
+            ) : cashUnchanged ? (
               <p className="rounded-md border border-slate-700 bg-slate-900/40 px-2.5 py-2 font-sans text-[11px] text-slate-400">
-                Cash already recorded for ₹{cashDue}. Change the total to re-enter notes.
+                Cash already recorded for ₹{cashDue}. Change the cash amount to re-enter notes.
               </p>
-            )
+            ) : paymentMode === "SPLIT" && cashDue <= 0 ? (
+              <p className="rounded-md border border-slate-700 bg-slate-900/40 px-2.5 py-2 font-sans text-[11px] text-slate-400">
+                Enter the cash part, then the notes received.
+              </p>
+            ) : null
+          ) : exchangingOrder && payable === 0 ? (
+            <p className="rounded-md border border-emerald-500/20 bg-emerald-500/5 px-2.5 py-2 font-sans text-[11px] text-emerald-200/90">
+              Even exchange — nothing to collect.
+            </p>
           ) : null}
         </div>
 

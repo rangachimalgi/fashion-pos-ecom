@@ -25,6 +25,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Cart is empty' }, { status: 400 });
   }
 
+  if (body.payment_method === 'SPLIT') {
+    return NextResponse.json({ error: 'Online orders are paid by CASH or UPI' }, { status: 400 });
+  }
+
   try {
     const result = await placeOrder(getSupabaseAdmin(), {
       payment_method: body.payment_method as CheckoutRequest['payment_method'],

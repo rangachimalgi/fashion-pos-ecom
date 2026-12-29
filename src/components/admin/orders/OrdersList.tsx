@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ChevronLeft, ChevronRight, RefreshCw, Search } from "lucide-react";
-import type { AdminOrder, OrderSource, PaymentMethod } from "@/types/order";
+import type { AdminOrder, OrderSource, PosPaymentMethod } from "@/types/order";
 import { formatMoney, shortOrderId } from "@/lib/formatOrder";
 import {
   SHOP_TIMEZONE,
@@ -109,7 +109,7 @@ export function OrdersList({
 
   const [query, setQuery] = useState("");
   const [source, setSource] = useState<OrderSource | "all">(focusedSource);
-  const [payment, setPayment] = useState<PaymentMethod | "all">("all");
+  const [payment, setPayment] = useState<PosPaymentMethod | "all">("all");
   const [when, setWhen] = useState<When>("all");
   const [page, setPage] = useState(0);
 
@@ -298,6 +298,7 @@ export function OrdersList({
             { value: "all", label: "Any payment" },
             { value: "CASH", label: "Cash" },
             { value: "UPI", label: "UPI" },
+            { value: "SPLIT", label: "Split" },
           ]}
         />
         <Button
@@ -399,7 +400,12 @@ export function OrdersList({
                       <ChannelBadge source={order.source} />
                     </td>
                     <td className="px-3 py-3 whitespace-nowrap">
-                      <PaymentTag method={order.payment_method} source={order.source} />
+                      <PaymentTag
+                        method={order.payment_method}
+                        source={order.source}
+                        cashAmount={order.cash_amount}
+                        upiAmount={order.upi_amount}
+                      />
                     </td>
                     <td className="px-3 py-3 text-right text-muted-foreground tabular-nums">{order.item_count}</td>
                     <td className="px-3 py-3 text-right font-semibold whitespace-nowrap tabular-nums">

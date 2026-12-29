@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toCheckoutError } from "@/lib/placeOrder";
 import { posCustomerShipping, validatePosCustomer } from "@/lib/shipping";
-import type { AdminOrder, PaymentMethod } from "@/types/order";
+import type { AdminOrder, PosPaymentMethod } from "@/types/order";
 
 /** Matches the printed receipt: “Exchange Period : 2 days”. */
 export const EXCHANGE_WINDOW_DAYS = 2;
@@ -118,10 +118,11 @@ export async function exchangePosOrder(
     originalOrderId: string;
     returns: ExchangeReturnLine[];
     newItems: ExchangeNewLine[];
-    payment_method: PaymentMethod;
+    payment_method: PosPaymentMethod;
     sales_person_id?: string | null;
     cash_received?: Record<string, number> | null;
     cash_change?: Record<string, number> | null;
+    cash_amount?: number | null;
     customer_name: string;
     customer_phone: string;
   }
@@ -144,10 +145,17 @@ export async function exchangePosOrder(
     })),
     p_payment_method: args.payment_method,
     p_sales_person_id: args.sales_person_id ?? null,
-    p_cash_received: args.payment_method === "CASH" ? (args.cash_received ?? null) : null,
-    p_cash_change: args.payment_method === "CASH" ? (args.cash_change ?? null) : null,
+    p_cash_received:
+      args.payment_method === "CASH" || args.payment_method === "SPLIT"
+        ? (args.cash_received ?? null)
+        : null,
+    p_cash_change:
+      args.payment_method === "CASH" || args.payment_method === "SPLIT"
+        ? (args.cash_change ?? null)
+        : null,
     p_window_days: EXCHANGE_WINDOW_DAYS,
     p_shipping: shipping,
+    ...(args.payment_method === "SPLIT" ? { p_cash_amount: args.cash_amount ?? null } : {}),
   });
   if (error) throw friendly(error);
 

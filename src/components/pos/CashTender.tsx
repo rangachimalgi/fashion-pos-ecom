@@ -27,7 +27,7 @@ export function useCashTender(due: number, denominations: number[]) {
   if (due > 0 && receivedTotal <= 0) {
     problem = "Enter the notes and coins received from the customer.";
   } else if (expectedChange < 0) {
-    problem = `Cash received is ₹${-expectedChange} short of the bill.`;
+    problem = `Cash received is ₹${-expectedChange} short of the cash due.`;
   } else if (changeTotal !== expectedChange) {
     problem = `Change should be ₹${expectedChange}, but ₹${changeTotal} is entered.`;
   }
