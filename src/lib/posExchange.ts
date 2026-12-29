@@ -82,12 +82,14 @@ export function exchangeDeadline(order: Pick<AdminOrder, "created_at">, windowDa
 export function canExchangeOrder(
   order: Pick<AdminOrder, "source" | "created_at">,
   todayShop: string,
-  windowDays = EXCHANGE_WINDOW_DAYS
+  windowDays = EXCHANGE_WINDOW_DAYS,
+  /** Admin login has no day limit. Staff and managers still use the shop window. */
+  unlimited = false
 ): { ok: true } | { ok: false; reason: string } {
   if (order.source !== "POS") return { ok: false, reason: "Only POS bills can be exchanged." };
   const deadline = exchangeDeadline(order, windowDays);
   if (!deadline) return { ok: false, reason: "This bill has no date." };
-  if (todayShop > deadline) {
+  if (!unlimited && todayShop > deadline) {
     return {
       ok: false,
       reason: `Exchange period is ${windowDays} day(s). This bill can no longer be exchanged.`,

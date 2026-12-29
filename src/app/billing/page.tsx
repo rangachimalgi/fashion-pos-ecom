@@ -562,7 +562,7 @@ export default function BillingTerminal() {
   const beginExchange = async (order: AdminOrder) => {
     setLookupError(null);
     setStatus(null);
-    const gate = canExchangeOrder(order, todayInShop());
+    const gate = canExchangeOrder(order, todayInShop(), undefined, isAdmin);
     if (!gate.ok) {
       setStatus(gate.reason);
       return;
@@ -1115,7 +1115,9 @@ export default function BillingTerminal() {
           <div className="mb-4 space-y-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-3">
             <div className="flex items-center justify-between gap-3">
               <p className="font-sans text-xs text-emerald-100">
-                Exchange of bill {shortOrderId(exchangingOrder.id)} · within {EXCHANGE_WINDOW_DAYS} days · no cash refund — new items must cover the credit.
+                Exchange of bill {shortOrderId(exchangingOrder.id)}
+                {isAdmin ? " · admin, no day limit" : ` · within ${EXCHANGE_WINDOW_DAYS} days`}
+                {" · no cash refund — new items must cover the credit."}
               </p>
               <button
                 type="button"

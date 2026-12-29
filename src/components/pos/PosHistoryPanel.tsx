@@ -248,7 +248,7 @@ export function PosHistoryPanel({
                         </span>
                       ) : (
                         <>
-                          {canExchangeOrder(order, todayInShop()).ok ? (
+                          {canExchangeOrder(order, todayInShop(), undefined, role === "admin").ok ? (
                             <button
                               type="button"
                               onClick={() => onExchange(order)}
