@@ -183,26 +183,48 @@ export default function HomePage() {
 
       <div>
         <h3 className="mb-3 text-sm font-semibold">From the old software</h3>
-        <Link
-          href="/admin/import/sales"
-          className="group flex items-start gap-3 rounded-xl border border-border bg-white p-4 transition-colors hover:border-foreground/20 hover:bg-muted/30"
-        >
-          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
-            <ScrollText className="size-4" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold">Import old sales</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Itemwise tax report from the previous software. Past bills only. Stock stays as it is.
-            </p>
-          </div>
-          <ChevronRight
-            className={cn(
-              "mt-1 size-4 shrink-0 text-muted-foreground/50 transition-transform",
-              "group-hover:translate-x-0.5 group-hover:text-foreground"
-            )}
-          />
-        </Link>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Link
+            href="/admin/import/sales"
+            className="group flex items-start gap-3 rounded-xl border border-border bg-white p-4 transition-colors hover:border-foreground/20 hover:bg-muted/30"
+          >
+            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
+              <ScrollText className="size-4" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold">Import old sales</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Itemwise tax report from the previous software. Past bills only. Stock stays as it is.
+              </p>
+            </div>
+            <ChevronRight
+              className={cn(
+                "mt-1 size-4 shrink-0 text-muted-foreground/50 transition-transform",
+                "group-hover:translate-x-0.5 group-hover:text-foreground"
+              )}
+            />
+          </Link>
+          <Link
+            href="/admin/import/gst"
+            className="group flex items-start gap-3 rounded-xl border border-border bg-white p-4 transition-colors hover:border-foreground/20 hover:bg-muted/30"
+          >
+            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
+              <Receipt className="size-4" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold">Import old GST</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                HSN summary from the previous software. Used on the GST report for those dates.
+              </p>
+            </div>
+            <ChevronRight
+              className={cn(
+                "mt-1 size-4 shrink-0 text-muted-foreground/50 transition-transform",
+                "group-hover:translate-x-0.5 group-hover:text-foreground"
+              )}
+            />
+          </Link>
+        </div>
       </div>
 
       {/* <Link

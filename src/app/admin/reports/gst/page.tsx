@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { Download, FileText } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import {
@@ -210,7 +211,10 @@ export default function GstReportPage() {
           <p className="mt-3 text-xs text-muted-foreground">
             Showing <span className="font-medium text-foreground">{rangeLabel(from, to)}</span>. Sales GST is
             worked out at {GST_PERCENT}% ({STORE_RECEIPT.cgstRate}% CGST + {STORE_RECEIPT.sgstRate}% SGST).
-            Purchases count by the day they were entered.
+            Purchases count by the day they were entered.{" "}
+            <Link href="/admin/import/gst" className="underline underline-offset-2">
+              Import old GST
+            </Link>
           </p>
         )}
       </section>
@@ -237,6 +241,22 @@ export default function GstReportPage() {
           </div>
         ))}
       </section>
+
+      {!loading && data && data.importedPeriods.length > 0 ? (
+        <p className="rounded-xl border border-border bg-white px-3 py-2 text-sm">
+          Sales GST for{" "}
+          {data.importedPeriods.map((period) => rangeLabel(period.from, period.to)).join("; ")} comes
+          from the old software HSN summary. Bills in those dates are not counted again.
+        </p>
+      ) : null}
+
+      {!loading && data && data.partialImports.length > 0 ? (
+        <p className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          An imported GST report covers{" "}
+          {data.partialImports.map((period) => rangeLabel(period.from, period.to)).join("; ")}. Choose
+          dates that fully include that period to use it.
+        </p>
+      ) : null}
 
       {!loading && totals && totals.piecesWithoutHsn > 0 ? (
         <p className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -354,7 +374,7 @@ export default function GstReportPage() {
 
         <p className="mt-3 text-xs text-muted-foreground">
           {view === "hsn"
-            ? "Total value is MRP × quantity, net value is what customers paid, and taxable value is the net value with GST taken out. An item's HSN is the one typed on its latest purchase entry."
+            ? "Total value is MRP × quantity, net value is what customers paid, and taxable value is the net value with GST taken out. An item's HSN is the one typed on its latest purchase entry. Dates covered by an imported old GST report use that HSN summary instead."
             : "Output GST is collected on sales; input GST is paid to suppliers on purchases. GST payable = output minus input, shown red when input is higher. It is an indication only: whether input GST can be claimed is for your CA to decide."}
         </p>
       </section>

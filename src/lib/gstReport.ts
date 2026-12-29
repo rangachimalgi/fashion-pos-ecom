@@ -3,7 +3,10 @@ import { toCheckoutError } from "@/lib/placeOrder";
 import { exportTablePdf } from "@/lib/reportPdf";
 import { fetchPurchaseReport, fileSpan, generated, groupBills, round2, type Cell, type CellKind, type TableSpec } from "@/lib/purchaseReport";
 import {
+  addDays,
   fetchSalesReport,
+  monthEnd,
+  monthStart,
   periodLabel,
   rangeLabel,
   sourceLabel,
@@ -59,47 +62,182 @@ export type MonthRow = {
 export type GstData = {
   hsn: HsnRow[];
   months: MonthRow[];
+  /** Old-software periods fully inside the dates on screen. */
+  importedPeriods: Array<{ from: string; to: string }>;
+  /** Old-software periods that only partly overlap the dates on screen. */
+  partialImports: Array<{ from: string; to: string }>;
 };
 
-export async function fetchGstReport(
-  supabase: SupabaseClient,
-  filters: GstFilters,
-  gstPercent: number
-): Promise<GstData> {
-  const [hsnResult, sales, purchases] = await Promise.all([
-    supabase.rpc("gst_hsn_summary", {
-      p_from: filters.from || null,
-      p_to: filters.to || null,
-      p_source: filters.source === "ALL" ? null : filters.source,
-      p_gst_percent: gstPercent,
-      p_timezone: SHOP_TIMEZONE,
-    }),
-    fetchSalesReport(supabase, { ...filters, gstPercent }, "month"),
-    fetchPurchaseReport(supabase, { from: filters.from, to: filters.to, supplierId: "" }),
-  ]);
+type DateSpan = { from: string; to: string };
 
+function covers(range: DateSpan, period: DateSpan) {
+  if (range.from && period.from < range.from) return false;
+  if (range.to && period.to > range.to) return false;
+  return true;
+}
+
+function overlaps(range: DateSpan, period: DateSpan) {
+  if (range.from && period.to < range.from) return false;
+  if (range.to && period.from > range.to) return false;
+  return true;
+}
+
+function clipMonth(range: DateSpan, month: string): DateSpan {
+  const start = monthStart(month);
+  const end = monthEnd(month);
+  return {
+    from: range.from && range.from > start ? range.from : start,
+    to: range.to && range.to < end ? range.to : end,
+  };
+}
+
+function uncoveredSpans(range: DateSpan, used: DateSpan[]): DateSpan[] {
+  const sorted = [...used].sort((a, b) => (a.from < b.from ? -1 : 1));
+  const spans: DateSpan[] = [];
+  let cursor = range.from;
+
+  for (const period of sorted) {
+    if (cursor && period.from > cursor) {
+      spans.push({ from: cursor, to: addDays(period.from, -1) });
+    } else if (!cursor && range.from === "" && period.from) {
+      spans.push({ from: "", to: addDays(period.from, -1) });
+    }
+    const next = addDays(period.to, 1);
+    cursor = !range.to || next <= range.to ? next : "";
+    if (range.to && next > range.to) {
+      cursor = "";
+      break;
+    }
+  }
+
+  if (cursor && (!range.to || cursor <= range.to)) {
+    spans.push({ from: cursor, to: range.to });
+  } else if (!sorted.length) {
+    spans.push(range);
+  } else if (!range.to && cursor) {
+    spans.push({ from: cursor, to: "" });
+  }
+
+  return spans.filter((span) => !span.from || !span.to || span.from <= span.to);
+}
+
+function hsnFromRpc(row: Record<string, unknown>): HsnRow {
+  const gst = Number(row.gst_amount);
+  const cgst = round2(gst / 2);
+  return {
+    hsn: String(row.hsn ?? ""),
+    pieces: Number(row.pieces),
+    totalValue: Number(row.total_value),
+    itemDisc: Number(row.item_disc),
+    net: Number(row.net_value),
+    taxable: Number(row.taxable_value),
+    gst,
+    cgst,
+    sgst: round2(gst - cgst),
+  };
+}
+
+function mergeHsn(rows: HsnRow[]): HsnRow[] {
+  const map = new Map<string, HsnRow>();
+  for (const row of rows) {
+    const prev = map.get(row.hsn);
+    if (!prev) {
+      map.set(row.hsn, { ...row });
+      continue;
+    }
+    prev.pieces += row.pieces;
+    prev.totalValue = round2(prev.totalValue + row.totalValue);
+    prev.itemDisc = round2(prev.itemDisc + row.itemDisc);
+    prev.net = round2(prev.net + row.net);
+    prev.taxable = round2(prev.taxable + row.taxable);
+    prev.gst = round2(prev.gst + row.gst);
+    prev.cgst = round2(prev.gst / 2);
+    prev.sgst = round2(prev.gst - prev.cgst);
+  }
+  return [...map.values()].sort((a, b) => {
+    if (!a.hsn) return 1;
+    if (!b.hsn) return -1;
+    return a.hsn.localeCompare(b.hsn);
+  });
+}
+
+async function fetchComputedHsn(
+  supabase: SupabaseClient,
+  span: DateSpan,
+  source: ReportSource,
+  gstPercent: number
+): Promise<HsnRow[]> {
+  const hsnResult = await supabase.rpc("gst_hsn_summary", {
+    p_from: span.from || null,
+    p_to: span.to || null,
+    p_source: source === "ALL" ? null : source,
+    p_gst_percent: gstPercent,
+    p_timezone: SHOP_TIMEZONE,
+  });
   if (hsnResult.error) {
     if (hsnResult.error.code === "PGRST202") {
       throw new Error("The GST report is not set up yet. Run supabase/migrations/021_gst_hsn_summary.sql.");
     }
     throw toCheckoutError(hsnResult.error);
   }
+  return ((hsnResult.data ?? []) as Array<Record<string, unknown>>).map(hsnFromRpc);
+}
 
-  const hsn: HsnRow[] = ((hsnResult.data ?? []) as Array<Record<string, unknown>>).map((row) => {
-    const gst = Number(row.gst_amount);
-    const cgst = round2(gst / 2);
-    return {
-      hsn: String(row.hsn ?? ""),
-      pieces: Number(row.pieces),
-      totalValue: Number(row.total_value),
-      itemDisc: Number(row.item_disc),
-      net: Number(row.net_value),
-      taxable: Number(row.taxable_value),
-      gst,
-      cgst,
-      sgst: round2(gst - cgst),
-    };
+async function fetchLegacyGstRows(
+  supabase: SupabaseClient,
+  range: DateSpan
+): Promise<Array<Record<string, unknown>>> {
+  const { data, error } = await supabase.rpc("legacy_gst_hsn_rows", {
+    p_from: range.from || null,
+    p_to: range.to || null,
   });
+  if (error) {
+    if (error.code === "PGRST202" || /legacy_gst_hsn_rows|schema cache/i.test(error.message)) {
+      return [];
+    }
+    throw toCheckoutError(error);
+  }
+  return (data ?? []) as Array<Record<string, unknown>>;
+}
+
+export async function fetchGstReport(
+  supabase: SupabaseClient,
+  filters: GstFilters,
+  gstPercent: number
+): Promise<GstData> {
+  const range: DateSpan = { from: filters.from, to: filters.to };
+  const useLegacy = filters.source !== "ONLINE";
+
+  const [legacyRows, sales, purchases] = await Promise.all([
+    useLegacy ? fetchLegacyGstRows(supabase, range) : Promise.resolve([]),
+    fetchSalesReport(supabase, { ...filters, gstPercent }, "month"),
+    fetchPurchaseReport(supabase, { from: filters.from, to: filters.to, supplierId: "" }),
+  ]);
+
+  const periods = new Map<string, DateSpan>();
+  for (const row of legacyRows) {
+    const from = String(row.period_from);
+    const to = String(row.period_to);
+    periods.set(`${from}:${to}`, { from, to });
+  }
+
+  const importedPeriods = [...periods.values()].filter((period) => covers(range, period));
+  const partialImports = [...periods.values()].filter(
+    (period) => overlaps(range, period) && !covers(range, period)
+  );
+
+  const usedKeys = new Set(importedPeriods.map((period) => `${period.from}:${period.to}`));
+  const importedHsn = mergeHsn(
+    legacyRows
+      .filter((row) => usedKeys.has(`${row.period_from}:${row.period_to}`))
+      .map(hsnFromRpc)
+  );
+
+  const computedSpans = importedPeriods.length ? uncoveredSpans(range, importedPeriods) : [range];
+  const computedParts = await Promise.all(
+    computedSpans.map((span) => fetchComputedHsn(supabase, span, filters.source, gstPercent))
+  );
+  const hsn = mergeHsn([...computedParts.flat(), ...importedHsn]);
 
   const byMonth = new Map<string, MonthRow>();
   const get = (period: string): MonthRow => {
@@ -129,6 +267,29 @@ export async function fetchGstReport(
     row.cgst = round2(sale.gst / 2);
     row.sgst = round2(sale.gst - row.cgst);
   }
+
+  for (const period of importedPeriods) {
+    let cursor = monthStart(period.from);
+    const last = monthStart(period.to);
+    while (cursor <= last) {
+      const slice = clipMonth(range, cursor);
+      if (slice.from === period.from && slice.to === period.to) {
+        const imported = legacyRows.filter(
+          (row) => String(row.period_from) === period.from && String(row.period_to) === period.to
+        );
+        const paid = round2(imported.reduce((sum, row) => sum + Number(row.net_value), 0));
+        const taxable = round2(imported.reduce((sum, row) => sum + Number(row.taxable_value), 0));
+        const gst = round2(imported.reduce((sum, row) => sum + Number(row.gst_amount), 0));
+        const row = get(cursor);
+        row.salesPaid = paid;
+        row.salesTaxable = taxable;
+        row.outputGst = gst;
+        row.cgst = round2(gst / 2);
+        row.sgst = round2(gst - row.cgst);
+      }
+      cursor = monthStart(cursor, 1);
+    }
+  }
   for (const group of groupBills(purchases.bills, "month")) {
     const row = get(group.key);
     row.purchaseTaxable = group.taxable;
@@ -139,7 +300,7 @@ export async function fetchGstReport(
     .map((row) => ({ ...row, payable: round2(row.outputGst - row.inputGst) }))
     .sort((a, b) => (a.period < b.period ? 1 : -1));
 
-  return { hsn, months };
+  return { hsn, months, importedPeriods, partialImports };
 }
 
 export type GstTotals = {
@@ -309,6 +470,15 @@ export function gstSummary(
     ["Purchases taxable (by entry date)", t.purchaseTaxable, "money"],
     ["Input GST on purchases", t.inputGst, "money"],
     ["GST payable (output - input)", t.payable, "money"],
+    ...(data.importedPeriods.length
+      ? ([
+          [
+            "From old software",
+            data.importedPeriods.map((period) => rangeLabel(period.from, period.to)).join("; "),
+            "text",
+          ],
+        ] as Array<[string, Cell, CellKind]>)
+      : []),
   ];
 }
 

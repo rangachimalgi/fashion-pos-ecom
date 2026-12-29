@@ -43,12 +43,18 @@ const NAV_ITEMS: NavItem[] = [
     active: (p) =>
       p.startsWith("/admin/home") ||
       p.startsWith("/admin/reports") ||
-      p.startsWith("/admin/import/sales"),
+      p.startsWith("/admin/import/sales") ||
+      p.startsWith("/admin/import/gst"),
     children: [
       {
         href: "/admin/import/sales",
         label: "Old sales",
         active: (p) => p.startsWith("/admin/import/sales"),
+      },
+      {
+        href: "/admin/import/gst",
+        label: "Old GST",
+        active: (p) => p.startsWith("/admin/import/gst"),
       },
     ],
   },

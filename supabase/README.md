@@ -49,7 +49,10 @@ Never change schema only in the dashboard without a matching file here.
 | `037_customers_messaging.sql` | Customers (email, birthday, anniversary, offers consent), personal one-time coupons, editable bill / birthday / anniversary / offer templates, message log. Used by POS + bag + Admin → Messages (WhatsApp click-to-send + Gmail email) | Run after 036 |
 | `038_bill_occasion_coupons.sql` | Bill messages in the customer's birthday / anniversary month also carry that occasion's coupon (opted-in customers only; same yearly code as the wish) | Run after 037 |
 | `039_pos_quick_items.sql` | POS **+ ITEM**: sell a piece that isn't in the catalog (or shows no stock) by typing name + price; saved as a store-only product hidden from the online shop until admin publishes it | Run after 013 |
+| `040_legacy_sales.sql` | Import old sales from the previous software's itemwise tax report. Past POS bills only; stock and cash drawer stay as they are | Run after 013 |
+| `041_quick_item_barcode.sql` | A POS quick item keeps the tag number that was scanned | Run after 039 |
 | `042_pos_split_payment.sql` | POS **Split**: some cash + some UPI on one bill. Cash drawer only takes the cash part. Run with the matching app deploy | Run after 036 |
+| `043_legacy_gst.sql` | Import the old software's HSN GST summary for a date range. The GST report uses that file for those dates so bills are not counted twice | Run after 021 |
 ## Security model (after 013)
 
 - Catalog tables: public read, staff-only write (`is_staff()` = row in `profiles`).
