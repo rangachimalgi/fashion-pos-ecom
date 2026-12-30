@@ -176,6 +176,7 @@ export default function ReportsPage() {
 
   const chartRows = tab === "day" ? rows.slice(-62) : rows.slice(-24);
   const chartMax = Math.max(1, ...chartRows.map((row) => Math.abs(row.profit)));
+  const chartPeak = Math.max(0, ...chartRows.map((row) => row.profit));
   const chartHoverRow = chartHover
     ? chartRows.find((row) => row.period === chartHover.period) ?? null
     : null;
@@ -361,56 +362,82 @@ export default function ReportsPage() {
 
         {chartRows.length > 1 && !loading ? (
           <div className="mb-3 rounded-xl border border-border bg-white p-4">
-            <p className="mb-2 text-xs text-muted-foreground">
-              Profit per {tab === "day" ? "day" : "month"} (only {tab === "day" ? "days" : "months"} with
-              sales
-              {tab === "day" && rows.length > 62 ? ", latest 62" : ""})
-            </p>
-            <div
-              className="relative flex h-24 items-end gap-0.5"
-              onMouseLeave={() => setChartHover(null)}
-            >
-              {chartHover && chartHoverRow ? (
-                <div
-                  className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-md bg-foreground px-2 py-1 text-[11px] whitespace-nowrap text-background shadow-sm"
-                  style={{ left: chartHover.left, top: -6 }}
-                >
-                  {periodLabel(chartHoverRow.period, tab, true)}: profit {inr(chartHoverRow.profit)}, sales{" "}
-                  {inr(chartHoverRow.gross)}
-                </div>
-              ) : null}
-              {chartRows.map((row) => {
-                const height = Math.max(2, (Math.abs(row.profit) / chartMax) * 96);
-                const label = `${periodLabel(row.period, tab, true)}: profit ${inr(row.profit)}, sales ${inr(row.gross)}`;
-                return (
-                  <div
-                    key={row.period}
-                    aria-label={label}
-                    className={cn(
-                      "min-w-1 flex-1 rounded-t-sm",
-                      row.profit < 0 ? "bg-destructive" : "bg-foreground",
-                      chartHover?.period === row.period && "opacity-80"
-                    )}
-                    style={{ height }}
-                    onMouseEnter={(event) => {
-                      const bar = event.currentTarget;
-                      const chart = bar.parentElement;
-                      if (!chart) return;
-                      const barBox = bar.getBoundingClientRect();
-                      const chartBox = chart.getBoundingClientRect();
-                      const left = Math.min(
-                        Math.max(barBox.left - chartBox.left + barBox.width / 2, 140),
-                        Math.max(140, chartBox.width - 140)
-                      );
-                      setChartHover({ period: row.period, left });
-                    }}
-                  />
-                );
-              })}
+            <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <p className="text-sm font-medium text-foreground">
+                  Profit per {tab === "day" ? "day" : "month"}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Only {tab === "day" ? "days" : "months"} with sales
+                  {tab === "day" && rows.length > 62 ? " · latest 62" : ""}
+                </p>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Highest {inr(chartPeak)}
+              </p>
             </div>
-            <div className="mt-1 flex justify-between text-[11px] text-muted-foreground">
-              <span>{periodLabel(chartRows[0].period, tab)}</span>
-              <span>{periodLabel(chartRows[chartRows.length - 1].period, tab)}</span>
+            <div className="rounded-lg bg-[#faf7f2] px-2 pt-8 pb-2">
+              <div
+                className="relative flex h-36 items-end gap-1"
+                onMouseLeave={() => setChartHover(null)}
+              >
+                {chartHover && chartHoverRow ? (
+                  <div
+                    className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-lg border border-border bg-white px-2.5 py-1.5 text-[11px] whitespace-nowrap text-foreground shadow-md"
+                    style={{ left: chartHover.left, top: -8 }}
+                  >
+                    <p className="font-medium">{periodLabel(chartHoverRow.period, tab, true)}</p>
+                    <p className="text-muted-foreground">
+                      Profit {inr(chartHoverRow.profit)} · Sales {inr(chartHoverRow.gross)}
+                    </p>
+                  </div>
+                ) : null}
+                {chartRows.map((row) => {
+                  const height = Math.max(6, (Math.abs(row.profit) / chartMax) * 100);
+                  const label = `${periodLabel(row.period, tab, true)}: profit ${inr(row.profit)}, sales ${inr(row.gross)}`;
+                  const active = chartHover?.period === row.period;
+                  const dimmed = Boolean(chartHover) && !active;
+                  return (
+                    <div
+                      key={row.period}
+                      aria-label={label}
+                      className="relative flex h-full min-w-1 flex-1 items-end"
+                      onMouseEnter={(event) => {
+                        const bar = event.currentTarget;
+                        const chart = bar.parentElement;
+                        if (!chart) return;
+                        const barBox = bar.getBoundingClientRect();
+                        const chartBox = chart.getBoundingClientRect();
+                        const left = Math.min(
+                          Math.max(barBox.left - chartBox.left + barBox.width / 2, 140),
+                          Math.max(140, chartBox.width - 140)
+                        );
+                        setChartHover({ period: row.period, left });
+                      }}
+                    >
+                      <div className="absolute inset-x-0 bottom-0 top-0 rounded-t-md bg-brand/10" />
+                      <div
+                        className={cn(
+                          "relative w-full rounded-t-md transition-[height,opacity,background-color] duration-150",
+                          row.profit < 0
+                            ? active
+                              ? "bg-destructive"
+                              : "bg-destructive/70"
+                            : active
+                              ? "bg-brand"
+                              : "bg-brand/75",
+                          dimmed && "opacity-45"
+                        )}
+                        style={{ height: `${height}%` }}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="mt-2 flex justify-between border-t border-brand/15 pt-1.5 text-[11px] text-muted-foreground">
+                <span>{periodLabel(chartRows[0].period, tab)}</span>
+                <span>{periodLabel(chartRows[chartRows.length - 1].period, tab)}</span>
+              </div>
             </div>
           </div>
         ) : null}
