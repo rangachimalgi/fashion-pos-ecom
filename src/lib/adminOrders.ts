@@ -77,8 +77,9 @@ function normalizeLine(row: LineRow): OrderLineItem | null {
   };
 }
 
-const ORDER_ITEMS_SELECT =
-  "order_items(variant_id, quantity, price_at_purchase, product_variants(size, color, barcode, products(name, brand, base_price, style_code)))";
+// order_items.variant_id has no foreign key, so PostgREST cannot embed
+// product_variants here. Load the lines, then fill product details by id.
+const ORDER_ITEMS_SELECT = "order_items(variant_id, quantity, price_at_purchase)";
 
 const IN_CHUNK = 150;
 /** PostgREST returns at most this many rows unless the query pages with range(). */
@@ -147,10 +148,10 @@ async function loadItemsForOrders(
 
   for (const order of orders) {
     if (Array.isArray(order.order_items) && order.order_items.length > 0) {
-      itemsByOrder.set(
-        order.id,
-        order.order_items.map(normalizeLine).filter((item): item is OrderLineItem => !!item)
-      );
+      const lines = order.order_items
+        .map(normalizeLine)
+        .filter((item): item is OrderLineItem => !!item);
+      if (lines.length > 0) itemsByOrder.set(order.id, lines);
     }
   }
 
@@ -160,7 +161,7 @@ async function loadItemsForOrders(
     for (let start = 0; start < 20_000; start += PAGE) {
       const { data, error } = await supabase
         .from("order_items")
-        .select("order_id, variant_id, quantity, price_at_purchase, product_variants(size, color, barcode, products(name, brand, base_price, style_code))")
+        .select("order_id, variant_id, quantity, price_at_purchase")
         .in("order_id", chunk)
         .range(start, start + PAGE - 1);
 
