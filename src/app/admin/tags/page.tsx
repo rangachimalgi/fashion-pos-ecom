@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Printer, Search } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import type { CompleteProduct, ProductVariant } from "@/types/product";
+import { fetchAdminProducts, isOldBillStock } from "@/lib/productAdmin";
 import { buildHangTag, type HangTag } from "@/lib/storeTag";
 import { TAG_HEIGHT_MM, chunkHangTagRows, printHangTags, rowsPerSheet } from "@/lib/printHangTags";
 import { ProductHangTag } from "@/components/admin/ProductHangTag";
@@ -26,6 +27,8 @@ type TagRow = {
   variant: ProductVariant;
   tag: HangTag;
 };
+
+const TAG_PAGE_SIZE = 50;
 
 export default function AdminTagsPage() {
   return (
@@ -165,23 +168,14 @@ function AdminTagsPageInner() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<Record<string, number>>({});
 
   const fetchProducts = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const { data, error: fetchError } = await supabase
-        .from("products")
-        .select("*, product_variants(*)")
-        .order("created_at", { ascending: false });
-      if (fetchError) throw fetchError;
-      const formatted =
-        (data?.map((item: Record<string, unknown>) => ({
-          ...item,
-          variants: (item.product_variants as ProductVariant[]) || [],
-        })) as CompleteProduct[]) || [];
-      setProducts(formatted);
+      setProducts(await fetchAdminProducts());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load products");
     } finally {
@@ -218,11 +212,17 @@ function AdminTagsPageInner() {
     };
   }, [purchaseId]);
 
+  const requestedProduct = productId
+    ? products.find((product) => product.id === productId) ?? null
+    : null;
+  const requestedIsOldStock = !!requestedProduct && isOldBillStock(requestedProduct);
+
   const rows = useMemo<TagRow[]>(() => {
     const q = query.trim().toLowerCase();
     const list: TagRow[] = [];
     if (purchaseId && !purchaseQty) return list;
     for (const product of products) {
+      if (isOldBillStock(product)) continue;
       if (productId && product.id !== productId) continue;
       for (const variant of product.variants) {
         if (purchaseQty && !(variant.id in purchaseQty)) continue;
@@ -248,6 +248,10 @@ function AdminTagsPageInner() {
     }
     return list;
   }, [products, query, productId, purchaseId, purchaseQty]);
+
+  const pageCount = Math.max(1, Math.ceil(rows.length / TAG_PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const pagedRows = rows.slice(safePage * TAG_PAGE_SIZE, safePage * TAG_PAGE_SIZE + TAG_PAGE_SIZE);
 
   useEffect(() => {
     if ((!productId && !purchaseQty) || loading) return;
@@ -293,7 +297,7 @@ function AdminTagsPageInner() {
 
   const selectVisible = () => {
     const next: Record<string, number> = { ...selected };
-    for (const row of rows) next[row.key] = next[row.key] || 1;
+    for (const row of pagedRows) next[row.key] = next[row.key] || 1;
     setSelected(next);
   };
 
@@ -314,7 +318,7 @@ function AdminTagsPageInner() {
       <div className="no-print mb-6 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div>
           <p className="text-sm text-muted-foreground">
-            Same hang-tag as the shop: barcode, style, size, and MRP.
+            Same hang-tag as the shop: barcode, style, size, and MRP. Active stock only.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -322,13 +326,16 @@ function AdminTagsPageInner() {
             <Search className="absolute top-2.5 left-2.5 size-3.5 text-muted-foreground" />
             <Input
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setPage(0);
+              }}
               placeholder="Search name, EAN, size"
               className="h-9 w-56 bg-white pl-8"
             />
           </div>
           <Button type="button" variant="outline" size="sm" onClick={selectVisible}>
-            Select visible
+            Select this page
           </Button>
           <Button
             type="button"
@@ -366,6 +373,12 @@ function AdminTagsPageInner() {
                   Loading catalog…
                 </TableCell>
               </TableRow>
+            ) : requestedIsOldStock ? (
+              <TableRow>
+                <TableCell colSpan={6} className="py-10 text-center text-sm text-muted-foreground">
+                  This code is old bill stock. Hang tags are for active stock.
+                </TableCell>
+              </TableRow>
             ) : rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={6} className="py-10 text-center text-sm text-muted-foreground">
@@ -373,7 +386,7 @@ function AdminTagsPageInner() {
                 </TableCell>
               </TableRow>
             ) : (
-              rows.map((row) => {
+              pagedRows.map((row) => {
                 const copies = selected[row.key] ?? 0;
                 return (
                   <TableRow key={row.key}>
@@ -410,6 +423,36 @@ function AdminTagsPageInner() {
           </TableBody>
         </Table>
       </div>
+
+      {!loading && rows.length > TAG_PAGE_SIZE ? (
+        <div className="no-print mb-8 flex items-center justify-between gap-3">
+          <p className="text-xs text-muted-foreground">
+            {safePage * TAG_PAGE_SIZE + 1}–
+            {Math.min(rows.length, (safePage + 1) * TAG_PAGE_SIZE)} of{" "}
+            {rows.length.toLocaleString("en-IN")}
+          </p>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={safePage === 0}
+              onClick={() => setPage((current) => Math.max(0, current - 1))}
+            >
+              Previous
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={safePage >= pageCount - 1}
+              onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))}
+            >
+              Next
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       <div className="no-print mb-3 flex flex-wrap items-end gap-4 rounded-xl border border-border bg-white p-3">
         <label className="text-xs text-muted-foreground">

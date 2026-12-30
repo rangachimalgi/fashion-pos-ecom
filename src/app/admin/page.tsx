@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Barcode, ListFilter, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
-import type { CompleteProduct, ProductVariant } from "@/types/product";
+import type { CompleteProduct } from "@/types/product";
 import {
   STORE_DEPARTMENTS,
   type StoreDepartment,
@@ -12,7 +12,10 @@ import {
 import { categoriesForDepartment, useStoreCategories } from "@/lib/storeCategories";
 import { getProductPrimaryImage } from "@/lib/productImages";
 import {
+  fetchAdminProducts,
+  isOldBillStock,
   mutationHint,
+  productMatchesQuery,
   stockStatus,
   totalStock,
   variantSummary,
@@ -44,6 +47,10 @@ function stockLabel(status: ReturnType<typeof stockStatus>) {
   return "In stock";
 }
 
+const CATALOG_PAGE_SIZE = 50;
+
+type StockView = "active" | "old";
+
 export default function AdminPanelPage() {
   const [products, setProducts] = useState<CompleteProduct[]>([]);
   const [loading, setLoading] = useState(true);
@@ -51,6 +58,8 @@ export default function AdminPanelPage() {
   const [showSearch, setShowSearch] = useState(false);
   const [departmentFilter, setDepartmentFilter] = useState<StoreDepartment | "all">("all");
   const [categoryFilter, setCategoryFilter] = useState<string | "all">("all");
+  const [stockView, setStockView] = useState<StockView>("active");
+  const [page, setPage] = useState(0);
   const [filterOpen, setFilterOpen] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [productToDelete, setProductToDelete] = useState<CompleteProduct | null>(null);
@@ -77,20 +86,7 @@ export default function AdminPanelPage() {
     setLoading(true);
     setError(null);
     try {
-      const { data, error: fetchError } = await supabase
-        .from("products")
-        .select("*, product_variants(*)")
-        .order("created_at", { ascending: false });
-
-      if (fetchError) throw fetchError;
-
-      const formatted =
-        (data?.map((item: Record<string, unknown>) => ({
-          ...item,
-          variants: (item.product_variants as ProductVariant[]) || [],
-        })) as CompleteProduct[]) || [];
-
-      setProducts(formatted);
+      setProducts(await fetchAdminProducts());
     } catch (err) {
       console.error(err);
       setError(err instanceof Error ? err.message : "Failed to load products");
@@ -103,10 +99,16 @@ export default function AdminPanelPage() {
     fetchProducts();
   }, [fetchProducts]);
 
-  const filteredProducts = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
+  const viewProducts = useMemo(
+    () =>
+      products.filter((product) =>
+        stockView === "old" ? isOldBillStock(product) : !isOldBillStock(product)
+      ),
+    [products, stockView]
+  );
 
-    return products.filter((product) => {
+  const filteredProducts = useMemo(() => {
+    return viewProducts.filter((product) => {
       if (departmentFilter !== "all" && product.department !== departmentFilter) {
         return false;
       }
@@ -115,23 +117,28 @@ export default function AdminPanelPage() {
         return false;
       }
 
-      if (!query) return true;
-
-      const style = product.style_code?.toLowerCase() ?? "";
-      const codes = product.variants
-        .map((variant) => variant.barcode?.toLowerCase() ?? "")
-        .join(" ");
-
-      return (
-        product.name.toLowerCase().includes(query) ||
-        product.brand.toLowerCase().includes(query) ||
-        product.category?.toLowerCase().includes(query) ||
-        product.department?.toLowerCase().includes(query) ||
-        style.includes(query) ||
-        codes.includes(query)
-      );
+      return productMatchesQuery(product, searchQuery);
     });
-  }, [products, searchQuery, departmentFilter, categoryFilter]);
+  }, [viewProducts, searchQuery, departmentFilter, categoryFilter]);
+
+  const oldStockMatchCount = useMemo(() => {
+    if (stockView !== "active" || !searchQuery.trim()) return 0;
+    return products.filter(
+      (product) => isOldBillStock(product) && productMatchesQuery(product, searchQuery)
+    ).length;
+  }, [products, searchQuery, stockView]);
+
+  const pageCount = Math.max(1, Math.ceil(filteredProducts.length / CATALOG_PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const pagedProducts = filteredProducts.slice(
+    safePage * CATALOG_PAGE_SIZE,
+    safePage * CATALOG_PAGE_SIZE + CATALOG_PAGE_SIZE
+  );
+
+  const changeStockView = (view: StockView) => {
+    setStockView(view);
+    setPage(0);
+  };
 
   const activeFilterCount =
     (departmentFilter === "all" ? 0 : 1) + (categoryFilter === "all" ? 0 : 1);
@@ -173,9 +180,37 @@ export default function AdminPanelPage() {
     <div>
       <main className="space-y-4 px-4 py-6 md:px-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-sm font-medium text-foreground">
-            {loading ? "…" : filteredProducts.length} products
-          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-sm font-medium text-foreground">
+              {loading
+                ? "…"
+                : `${filteredProducts.length.toLocaleString("en-IN")} ${
+                    stockView === "old" ? "old stock" : "active stock"
+                  }`}
+            </h2>
+            <div className="flex rounded-lg border border-border bg-white p-0.5">
+              {(
+                [
+                  ["active", "Active stock"],
+                  ["old", "Old stock"],
+                ] as const
+              ).map(([view, label]) => (
+                <button
+                  key={view}
+                  type="button"
+                  onClick={() => changeStockView(view)}
+                  className={cn(
+                    "rounded-md px-2.5 py-1 text-xs font-medium transition",
+                    stockView === view
+                      ? "bg-foreground text-background"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {showSearch ? (
@@ -185,7 +220,10 @@ export default function AdminPanelPage() {
                   autoFocus
                   type="search"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setPage(0);
+                  }}
                   placeholder="Search products…"
                   className="h-8 bg-white pl-8 pr-8"
                 />
@@ -196,6 +234,7 @@ export default function AdminPanelPage() {
                   onClick={() => {
                     setShowSearch(false);
                     setSearchQuery("");
+                    setPage(0);
                   }}
                 >
                   <X className="size-3.5" />
@@ -244,6 +283,7 @@ export default function AdminPanelPage() {
                       onClick={() => {
                         setDepartmentFilter("all");
                         setCategoryFilter("all");
+                        setPage(0);
                       }}
                       className={cn(
                         "rounded-full border px-2.5 py-1 text-xs font-medium transition",
@@ -261,6 +301,7 @@ export default function AdminPanelPage() {
                         onClick={() => {
                           setDepartmentFilter(department);
                           setCategoryFilter("all");
+                          setPage(0);
                         }}
                         className={cn(
                           "rounded-full border px-2.5 py-1 text-xs font-medium transition",
@@ -280,7 +321,10 @@ export default function AdminPanelPage() {
                   <div className="flex flex-wrap gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setCategoryFilter("all")}
+                      onClick={() => {
+                        setCategoryFilter("all");
+                        setPage(0);
+                      }}
                       className={cn(
                         "rounded-full border px-2.5 py-1 text-xs font-medium transition",
                         categoryFilter === "all"
@@ -294,7 +338,10 @@ export default function AdminPanelPage() {
                       <button
                         key={category.id}
                         type="button"
-                        onClick={() => setCategoryFilter(category.id)}
+                        onClick={() => {
+                          setCategoryFilter(category.id);
+                          setPage(0);
+                        }}
                         className={cn(
                           "rounded-full border px-2.5 py-1 text-xs font-medium transition",
                           categoryFilter === category.id
@@ -315,6 +362,7 @@ export default function AdminPanelPage() {
                         setDepartmentFilter("all");
                         setCategoryFilter("all");
                         setFilterOpen(false);
+                        setPage(0);
                       }}
                     >
                       Clear filters
@@ -372,14 +420,29 @@ export default function AdminPanelPage() {
                   <TableCell colSpan={7} className="py-20 text-center">
                     <p className="text-sm font-medium">No products found</p>
                     <p className="mt-1 text-sm text-muted-foreground">
-                      {searchQuery || activeFilterCount
-                        ? "Try clearing search or filters."
-                        : "Add your first product to get started."}
+                      {oldStockMatchCount > 0
+                        ? `${oldStockMatchCount} match${oldStockMatchCount === 1 ? "" : "es"} in Old stock.`
+                        : searchQuery || activeFilterCount
+                          ? "Try clearing search or filters."
+                          : stockView === "old"
+                            ? "Old bill codes kept for past sales will show here."
+                            : "Add your first product to get started."}
                     </p>
+                    {oldStockMatchCount > 0 ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="mt-3"
+                        onClick={() => changeStockView("old")}
+                      >
+                        Show old stock
+                      </Button>
+                    ) : null}
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredProducts.map((product) => {
+                pagedProducts.map((product) => {
                   const image = getProductPrimaryImage(product);
                   const stock = totalStock(product);
                   const status = stockStatus(stock);
@@ -398,7 +461,14 @@ export default function AdminPanelPage() {
                             ) : null}
                           </div>
                           <div className="min-w-0">
-                            <p className="truncate text-sm font-medium">{product.name}</p>
+                            <p className="truncate text-sm font-medium">
+                              {product.name}
+                              {isOldBillStock(product) ? (
+                                <span className="ml-1.5 rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                                  Old
+                                </span>
+                              ) : null}
+                            </p>
                             {product.style_code ? (
                               <p className="truncate font-mono text-[11px] text-muted-foreground">
                                 {product.style_code}
@@ -462,16 +532,18 @@ export default function AdminPanelPage() {
                       </TableCell>
                       <TableCell className="pr-4">
                         <div className="flex items-center justify-end gap-1">
-                          <Link
-                            href={`/admin/tags?product=${product.id}`}
-                            className={cn(
-                              buttonVariants({ variant: "ghost", size: "sm" }),
-                              "gap-1.5"
-                            )}
-                          >
-                            <Barcode className="size-3.5" />
-                            Tags
-                          </Link>
+                          {isOldBillStock(product) ? null : (
+                            <Link
+                              href={`/admin/tags?product=${product.id}`}
+                              className={cn(
+                                buttonVariants({ variant: "ghost", size: "sm" }),
+                                "gap-1.5"
+                              )}
+                            >
+                              <Barcode className="size-3.5" />
+                              Tags
+                            </Link>
+                          )}
                           <Link
                             href={`/admin/products/${product.id}/edit`}
                             className={cn(
@@ -501,6 +573,36 @@ export default function AdminPanelPage() {
             </TableBody>
           </Table>
         </div>
+
+        {!loading && filteredProducts.length > CATALOG_PAGE_SIZE ? (
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs text-muted-foreground">
+              {safePage * CATALOG_PAGE_SIZE + 1}–
+              {Math.min(filteredProducts.length, (safePage + 1) * CATALOG_PAGE_SIZE)} of{" "}
+              {filteredProducts.length.toLocaleString("en-IN")}
+            </p>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={safePage === 0}
+                onClick={() => setPage((current) => Math.max(0, current - 1))}
+              >
+                Previous
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={safePage >= pageCount - 1}
+                onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))}
+              >
+                Next
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </main>
 
       <Dialog
@@ -516,6 +618,9 @@ export default function AdminPanelPage() {
               This will permanently remove{" "}
               <span className="font-medium text-foreground">{productToDelete?.name}</span> and
               all of its size variants from the catalog.
+              {productToDelete && isOldBillStock(productToDelete)
+                ? " This old bill code is kept so past sales can still show the item. Deleting it can blank those bills."
+                : ""}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2 sm:gap-2">

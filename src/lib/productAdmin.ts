@@ -62,6 +62,70 @@ export function totalStock(product: Pick<CompleteProduct, "variants">): number {
   return product.variants.reduce((sum, variant) => sum + (variant.stock_quantity || 0), 0);
 }
 
+/** Written on products the old sales import created so a past bill could be saved. */
+export const OLD_BILL_STOCK_NOTE = "Brought in from an old bill";
+
+const PRODUCT_PAGE = 1000;
+
+/**
+ * Old bill stock: kept so past sales can still open the code, with nothing
+ * left on the shelf. A real product that sold out stays active stock.
+ * If one of these codes is later restocked, it becomes active again.
+ */
+export function isOldBillStock(
+  product: Pick<CompleteProduct, "description" | "variants">
+): boolean {
+  return (
+    (product.description ?? "").trim() === OLD_BILL_STOCK_NOTE &&
+    totalStock(product) <= 0
+  );
+}
+
+export function productMatchesQuery(product: CompleteProduct, rawQuery: string): boolean {
+  const query = rawQuery.trim().toLowerCase();
+  if (!query) return true;
+
+  const style = product.style_code?.toLowerCase() ?? "";
+  const codes = product.variants
+    .map((variant) => variant.barcode?.toLowerCase() ?? "")
+    .join(" ");
+
+  return (
+    product.name.toLowerCase().includes(query) ||
+    product.brand.toLowerCase().includes(query) ||
+    (product.category?.toLowerCase().includes(query) ?? false) ||
+    (product.department?.toLowerCase().includes(query) ?? false) ||
+    style.includes(query) ||
+    codes.includes(query)
+  );
+}
+
+/** Catalog and hang tags need every product. PostgREST returns at most 1000 rows. */
+export async function fetchAdminProducts(): Promise<CompleteProduct[]> {
+  const products: CompleteProduct[] = [];
+
+  for (let start = 0; start < 50_000; start += PRODUCT_PAGE) {
+    const { data, error } = await supabase
+      .from("products")
+      .select("*, product_variants(*)")
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(start, start + PRODUCT_PAGE - 1);
+
+    if (error) throw error;
+
+    const batch = ((data ?? []) as Array<Record<string, unknown>>).map((item) => ({
+      ...item,
+      variants: (item.product_variants as ProductVariant[]) || [],
+    })) as CompleteProduct[];
+
+    products.push(...batch);
+    if (batch.length < PRODUCT_PAGE) break;
+  }
+
+  return products;
+}
+
 export function stockStatus(quantity: number): StockStatus {
   if (quantity <= 0) return "out";
   if (quantity <= LOW_STOCK_THRESHOLD) return "low";
