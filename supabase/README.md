@@ -54,6 +54,7 @@ Never change schema only in the dashboard without a matching file here.
 | `042_pos_split_payment.sql` | POS **Split**: some cash + some UPI on one bill. Cash drawer only takes the cash part. Run with the matching app deploy | Run after 036 |
 | `043_legacy_gst.sql` | Import the old software's HSN GST summary for a date range. The GST report uses that file for those dates so bills are not counted twice | Run after 021 |
 | `044_admin_exchange_no_window.sql` | Admin POS login can exchange a bill with no day limit. Staff and managers still use the 2-day window | Run after 042 |
+| `045_legacy_sales_returns.sql` | Old sales import keeps A1/A2 codes and sales returns, and re-importing the same file rewrites bills already brought in | Run after 040, with the matching app deploy |
 ## Security model (after 013)
 
 - Catalog tables: public read, staff-only write (`is_staff()` = row in `profiles`).

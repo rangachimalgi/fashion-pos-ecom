@@ -65,9 +65,19 @@ export default function ImportOldSalesPage() {
       const saved: LegacyImportResult = await importLegacyBills(supabase, bills, (done, total) => {
         setProgress(`Saving bills ${done} of ${total}`);
       });
-      const parts = [
-        `Brought in ${saved.imported} bill${saved.imported === 1 ? "" : "s"} (${saved.lines} lines).`,
-      ];
+      const parts: string[] = [];
+      if (saved.imported > 0) {
+        parts.push(`Brought in ${saved.imported} bill${saved.imported === 1 ? "" : "s"}.`);
+      }
+      if (saved.updated > 0) {
+        parts.push(
+          `Rewrote ${saved.updated} bill${saved.updated === 1 ? "" : "s"} that ${saved.updated === 1 ? "was" : "were"} already in.`
+        );
+      }
+      if (saved.imported === 0 && saved.updated === 0) {
+        parts.push("No bills were saved.");
+      }
+      parts.push(`${saved.lines} line${saved.lines === 1 ? "" : "s"} written.`);
       if (saved.alreadyThere > 0) {
         parts.push(`${saved.alreadyThere} were already in, so they were left as they are.`);
       }
@@ -100,8 +110,9 @@ export default function ImportOldSalesPage() {
           Use the itemwise tax report from the previous software (Date, Doc no, Item code, Net
           amount). Each document becomes one past bill. Shelf stock is not changed, and the cash
           drawer is not changed. Import the stock list first so today’s barcodes match. A code that
-          already sold out is added with quantity 0, only so the old bill can be saved. The same
-          file can be imported again; bills already brought in are skipped.
+          already sold out is added with quantity 0, only so the old bill can be saved. Quick-item
+          codes such as A1 and A2 are kept, and sales returns stay negative. Importing the same
+          file again rewrites bills that were already brought in.
         </p>
       </div>
 

@@ -22,6 +22,7 @@ export type LegacyParse = {
 
 type RpcResult = {
   imported?: number;
+  updated?: number;
   already_there?: number;
   lines?: number;
   items_added?: number;
@@ -29,16 +30,19 @@ type RpcResult = {
 
 export type LegacyImportResult = {
   imported: number;
+  updated: number;
   alreadyThere: number;
   lines: number;
   itemsAdded: number;
 };
 
+// Old software codes include short quick items such as A1 and A2, not only
+// barcodes like HODR00128. Quantity can be metres (1.60) as well as pieces.
 const ROW =
-  /^(\d{2}[-/]\d{2}[-/]\d{2,4})\s+(\d+)\s*([A-Za-z]{2,}[A-Za-z0-9]*\d{2,})\s+(\d+)(?![\d,.])\s*(.*)$/;
+  /^(\d{2}[-/]\d{2}[-/]\d{2,4})\s+(\d+)\s+([A-Za-z][A-Za-z0-9]*)\s+(-?\d+(?:\.\d+)?)\s+(.*)$/;
 const ROW_NO_QTY =
-  /^(\d{2}[-/]\d{2}[-/]\d{2,4})\s+(\d+)\s*([A-Za-z]{2,}[A-Za-z0-9]*\d{2,})\s+(.*)$/;
-const MONEY = /\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+\.\d{1,2}/g;
+  /^(\d{2}[-/]\d{2}[-/]\d{2,4})\s+(\d+)\s+([A-Za-z][A-Za-z0-9]*)\s+(.*)$/;
+const MONEY = /-?(?:\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+\.\d{1,2})/g;
 
 function isoDate(raw: string): string | null {
   const match = raw.match(/^(\d{2})[-/](\d{2})[-/](\d{2,4})$/);
@@ -55,7 +59,7 @@ function lastMoney(rest: string): number | null {
   const hits = rest.match(MONEY);
   if (!hits || hits.length === 0) return null;
   const value = Number(hits[hits.length - 1].replace(/,/g, ""));
-  return Number.isFinite(value) && value > 0 ? value : null;
+  return Number.isFinite(value) && value !== 0 ? value : null;
 }
 
 function paymentFrom(text: string): "CASH" | "UPI" | null {
@@ -99,10 +103,10 @@ export function billsFromTextLines(rawLines: string[]): LegacyParse {
     const doc = matched[2];
     const code = matched[3].toUpperCase();
     const hasQty = matched.length === 6;
-    const qty = hasQty ? Number(matched[4]) : 1;
+    const qty = Math.abs(hasQty ? Number(matched[4]) : 1);
     const rest = hasQty ? matched[5] : matched[4];
     const net = lastMoney(rest);
-    if (!on || !code || !net || !Number.isFinite(qty) || qty < 1) {
+    if (!on || !code || net == null || !Number.isFinite(qty) || qty <= 0) {
       skipped += 1;
       continue;
     }
@@ -206,6 +210,7 @@ export async function importLegacyBills(
   const chunkSize = 25;
   const totals: LegacyImportResult = {
     imported: 0,
+    updated: 0,
     alreadyThere: 0,
     lines: 0,
     itemsAdded: 0,
@@ -227,12 +232,13 @@ export async function importLegacyBills(
       const missing = /import_legacy_bills|schema cache|could not find the function/i.test(error.message);
       throw new Error(
         missing
-          ? "The database update for old sales is not in place yet. Run migration 040 in the Supabase SQL editor, then import again."
+          ? "The database update for old sales is not in place yet. Run migrations 040 and 045 in the Supabase SQL editor, then import again."
           : error.message
       );
     }
     const row = (data ?? {}) as RpcResult;
     totals.imported += Number(row.imported ?? 0);
+    totals.updated += Number(row.updated ?? 0);
     totals.alreadyThere += Number(row.already_there ?? 0);
     totals.lines += Number(row.lines ?? 0);
     totals.itemsAdded += Number(row.items_added ?? 0);
