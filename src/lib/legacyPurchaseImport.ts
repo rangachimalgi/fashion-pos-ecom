@@ -429,6 +429,97 @@ function missingSetup(message: string) {
   return /import_legacy_purchases|legacy_purchase_|schema cache|could not find the function/i.test(message);
 }
 
+export type LegacyPurchaseBillLine = {
+  lineNo: number;
+  item: string;
+  qty: number;
+  mtrs: number;
+  value: number;
+};
+
+export type LegacyPurchaseBill = {
+  id: string;
+  doc: string;
+  date: string;
+  supplier: string;
+  invoiceNo: string;
+  pieces: number;
+  mtrs: number;
+  value: number;
+  lines: LegacyPurchaseBillLine[];
+};
+
+export function legacyPurchaseBillId(date: string, doc: string) {
+  return `legacy_${date}_${doc}`;
+}
+
+export function parseLegacyPurchaseBillId(id: string): { date: string; doc: string } | null {
+  const match = id.match(/^legacy_(\d{4}-\d{2}-\d{2})_(.+)$/);
+  if (!match) return null;
+  return { date: match[1], doc: match[2] };
+}
+
+async function fetchLegacyPurchaseRows(client: RpcClient): Promise<Array<Record<string, unknown>>> {
+  const { data, error } = await client.rpc("legacy_purchase_rows", {
+    p_from: null,
+    p_to: null,
+  });
+  if (error) {
+    if (missingSetup(error.message) || error.code === "PGRST202") return [];
+    throw new Error(error.message);
+  }
+  return (data ?? []) as Array<Record<string, unknown>>;
+}
+
+function billsFromLegacyRows(rows: Array<Record<string, unknown>>): LegacyPurchaseBill[] {
+  const bills = new Map<string, LegacyPurchaseBill>();
+  for (const row of rows) {
+    const date = String(row.purchased_on);
+    const doc = String(row.doc_no);
+    const id = legacyPurchaseBillId(date, doc);
+    let bill = bills.get(id);
+    if (!bill) {
+      bill = {
+        id,
+        doc,
+        date,
+        supplier: String(row.supplier ?? "").trim() || "—",
+        invoiceNo: String(row.invoice_no ?? ""),
+        pieces: 0,
+        mtrs: 0,
+        value: 0,
+        lines: [],
+      };
+      bills.set(id, bill);
+    }
+    const qty = Number(row.qty);
+    const mtrs = Number(row.mtrs);
+    const value = Number(row.item_value);
+    bill.pieces = round3(bill.pieces + qty);
+    bill.mtrs = round3(bill.mtrs + mtrs);
+    bill.value = round2(bill.value + value);
+    bill.lines.push({
+      lineNo: Number(row.line_no),
+      item: String(row.item_name ?? ""),
+      qty,
+      mtrs,
+      value,
+    });
+  }
+  return [...bills.values()].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : Number(b.doc) - Number(a.doc)));
+}
+
+export async function listLegacyPurchaseBills(client: RpcClient): Promise<LegacyPurchaseBill[]> {
+  return billsFromLegacyRows(await fetchLegacyPurchaseRows(client));
+}
+
+export async function getLegacyPurchaseBill(client: RpcClient, id: string): Promise<LegacyPurchaseBill | null> {
+  const key = parseLegacyPurchaseBillId(id);
+  if (!key) return null;
+  const bills = await listLegacyPurchaseBills(client);
+  return bills.find((bill) => bill.date === key.date && bill.doc === key.doc) ?? null;
+}
+
 export async function listLegacyPurchaseImports(client: RpcClient): Promise<LegacyPurchaseImportInfo[]> {
   const { data, error } = await client.rpc("legacy_purchase_imports");
   if (error) {

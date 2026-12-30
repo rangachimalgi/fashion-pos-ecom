@@ -6,6 +6,11 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Printer, Trash2 } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { deletePurchase, getPurchase, type PurchaseDetail } from "@/lib/purchases";
+import {
+  getLegacyPurchaseBill,
+  parseLegacyPurchaseBillId,
+  type LegacyPurchaseBill,
+} from "@/lib/legacyPurchaseImport";
 import { periodLabel } from "@/lib/salesReport";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -38,23 +43,30 @@ function PurchaseDetailInner() {
   const justSaved = searchParams.get("saved") === "1";
 
   const [purchase, setPurchase] = useState<PurchaseDetail | null>(null);
+  const [legacy, setLegacy] = useState<LegacyPurchaseBill | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
-
   useEffect(() => {
     let cancelled = false;
-    getPurchase(supabase, id)
-      .then((next) => {
-        if (cancelled) return;
-        setPurchase(next);
-        setLoading(false);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setError(err instanceof Error ? err.message : "Could not load this purchase");
-        setLoading(false);
-      });
+    const load = parseLegacyPurchaseBillId(id)
+      ? getLegacyPurchaseBill(supabase, id).then((next) => {
+          if (cancelled) return;
+          setLegacy(next);
+          setPurchase(null);
+          setLoading(false);
+        })
+      : getPurchase(supabase, id).then((next) => {
+          if (cancelled) return;
+          setPurchase(next);
+          setLegacy(null);
+          setLoading(false);
+        });
+    load.catch((err) => {
+      if (cancelled) return;
+      setError(err instanceof Error ? err.message : "Could not load this purchase");
+      setLoading(false);
+    });
     return () => {
       cancelled = true;
     };
@@ -79,6 +91,74 @@ function PurchaseDetailInner() {
   };
 
   if (loading) return <p className="px-6 py-8 text-sm text-muted-foreground">Loading…</p>;
+
+  if (legacy) {
+    const showMtrs = legacy.lines.some((line) => line.mtrs > 0);
+    return (
+      <div className="flex flex-col gap-4 px-4 py-6 md:px-6">
+        <section className="rounded-xl border border-border bg-white p-4">
+          <p className="text-xs text-muted-foreground">Old purchase report</p>
+          <h2 className="text-xl font-semibold tracking-tight">
+            #{legacy.doc} · {legacy.supplier}
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {periodLabel(legacy.date, "day")}
+            {legacy.invoiceNo ? ` · invoice ${legacy.invoiceNo}` : ""}
+          </p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Brought in from the old software. Stock was not changed.
+          </p>
+          <Link href="/admin/purchases" className="mt-3 inline-block text-sm underline">
+            Back to purchases
+          </Link>
+        </section>
+
+        <section className="overflow-x-auto rounded-xl border border-border bg-white">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>#</TableHead>
+                <TableHead>Item</TableHead>
+                <TableHead className="text-right">Qty</TableHead>
+                {showMtrs ? <TableHead className="text-right">Mtrs</TableHead> : null}
+                <TableHead className="text-right">ITEMVAL</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {legacy.lines.map((line) => (
+                <TableRow key={line.lineNo}>
+                  <TableCell className="text-muted-foreground">{line.lineNo}</TableCell>
+                  <TableCell className="font-medium">{line.item}</TableCell>
+                  <TableCell className="text-right tabular-nums">{line.qty}</TableCell>
+                  {showMtrs ? (
+                    <TableCell className="text-right tabular-nums">{line.mtrs || "—"}</TableCell>
+                  ) : null}
+                  <TableCell className="text-right font-semibold tabular-nums">{money(line.value)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </section>
+
+        <section className="ml-auto w-full max-w-sm rounded-xl border border-border bg-white p-4">
+          <dl className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1.5 text-sm tabular-nums">
+            <dt className="text-muted-foreground">Pieces</dt>
+            <dd className="text-right">{legacy.pieces}</dd>
+            {legacy.mtrs > 0 ? (
+              <>
+                <dt className="text-muted-foreground">Metres</dt>
+                <dd className="text-right">{legacy.mtrs}</dd>
+              </>
+            ) : null}
+            <dt className="border-t border-border pt-1.5 font-semibold">ITEMVAL</dt>
+            <dd className="border-t border-border pt-1.5 text-right text-lg font-bold">
+              ₹{money(legacy.value)}
+            </dd>
+          </dl>
+        </section>
+      </div>
+    );
+  }
 
   if (!purchase) {
     return (

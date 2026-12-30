@@ -83,7 +83,7 @@ export default function ImportOldPurchasesPage() {
       setResult(
         savedResult.replaced
           ? `Replaced the purchase report for ${span} with ${savedResult.saved} row${savedResult.saved === 1 ? "" : "s"}.`
-          : `Saved ${savedResult.saved} row${savedResult.saved === 1 ? "" : "s"} for ${span}. Open the Purchases report for those dates to see them.`
+          : `Saved ${savedResult.saved} row${savedResult.saved === 1 ? "" : "s"} for ${span}. Open Purchases to see the bills.`
       );
       refreshSaved();
     } catch (err) {
@@ -154,8 +154,8 @@ export default function ImportOldPurchasesPage() {
       {result ? (
         <p className="rounded-xl border border-border bg-white px-3 py-2 text-sm">
           {result}{" "}
-          <Link href="/admin/reports/purchases" className="underline underline-offset-2">
-            Open Purchases report
+          <Link href="/admin/purchases" className="underline underline-offset-2">
+            Open Purchases
           </Link>
         </p>
       ) : null}

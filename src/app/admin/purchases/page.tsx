@@ -5,6 +5,7 @@ import Link from "next/link";
 import { FileSpreadsheet, Plus, Search } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { listPurchases, type PurchaseSummary } from "@/lib/purchases";
+import { listLegacyPurchaseBills } from "@/lib/legacyPurchaseImport";
 import { periodLabel } from "@/lib/salesReport";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,18 +24,39 @@ function inr(value: number) {
   return `₹${value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+type ListedPurchase = PurchaseSummary & { legacy?: boolean };
+
 export default function PurchasesPage() {
-  const [purchases, setPurchases] = useState<PurchaseSummary[]>([]);
+  const [purchases, setPurchases] = useState<ListedPurchase[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
 
   useEffect(() => {
     let cancelled = false;
-    listPurchases(supabase)
-      .then((list) => {
+    Promise.all([
+      listPurchases(supabase),
+      listLegacyPurchaseBills(supabase).catch(() => []),
+    ])
+      .then(([live, legacy]) => {
         if (cancelled) return;
-        setPurchases(list);
+        const oldBills: ListedPurchase[] = legacy.map((bill) => ({
+          id: bill.id,
+          entry_no: Number(bill.doc) || 0,
+          entry_date: bill.date,
+          supplier_name: bill.supplier,
+          supplier_invoice_no: bill.invoiceNo || null,
+          supplier_invoice_date: null,
+          total_pieces: bill.pieces,
+          net_invoice: bill.value,
+          declared_total: null,
+          legacy: true,
+        }));
+        const merged = [...live, ...oldBills].sort((a, b) => {
+          if (a.entry_date !== b.entry_date) return a.entry_date < b.entry_date ? 1 : -1;
+          return b.entry_no - a.entry_no;
+        });
+        setPurchases(merged);
         setLoading(false);
       })
       .catch((err) => {
@@ -74,7 +96,9 @@ export default function PurchasesPage() {
     <div className="px-4 py-6 md:px-6">
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <p className="max-w-xl text-sm text-muted-foreground">
-          Every supplier bill you enter. Saving a purchase creates the products and sizes and adds the stock.
+          Every supplier bill you enter, plus bills brought in from the old purchase report. Saving a
+          new purchase creates the products and sizes and adds the stock. Old-report bills do not
+          change stock.
         </p>
         <div className="relative ml-auto">
           <Search className="absolute top-2.5 left-2.5 size-3.5 text-muted-foreground" />
@@ -136,6 +160,9 @@ export default function PurchasesPage() {
                     <Link href={`/admin/purchases/${purchase.id}`} className="hover:underline">
                       #{purchase.entry_no}
                     </Link>
+                    {purchase.legacy ? (
+                      <span className="ml-2 text-[11px] font-normal text-muted-foreground">Old</span>
+                    ) : null}
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{periodLabel(purchase.entry_date, "day")}</TableCell>
                   <TableCell>{purchase.supplier_name}</TableCell>
