@@ -81,6 +81,8 @@ const ORDER_ITEMS_SELECT =
   "order_items(variant_id, quantity, price_at_purchase, product_variants(size, color, barcode, products(name, brand, base_price, style_code)))";
 
 const IN_CHUNK = 150;
+/** PostgREST returns at most this many rows unless the query pages with range(). */
+const PAGE = 1000;
 
 function chunks<T>(items: T[], size: number): T[][] {
   const out: T[][] = [];
@@ -144,7 +146,7 @@ async function loadItemsForOrders(
   const itemsByOrder = new Map<string, OrderLineItem[]>();
 
   for (const order of orders) {
-    if (Array.isArray(order.order_items)) {
+    if (Array.isArray(order.order_items) && order.order_items.length > 0) {
       itemsByOrder.set(
         order.id,
         order.order_items.map(normalizeLine).filter((item): item is OrderLineItem => !!item)
@@ -155,19 +157,23 @@ async function loadItemsForOrders(
   const missingIds = orders.map((order) => order.id).filter((id) => !itemsByOrder.has(id));
 
   for (const chunk of chunks(missingIds, IN_CHUNK)) {
-    const { data, error } = await supabase
-      .from("order_items")
-      .select("order_id, variant_id, quantity, price_at_purchase, product_variants(size, color, barcode, products(name, brand, base_price, style_code))")
-      .in("order_id", chunk);
+    for (let start = 0; start < 20_000; start += PAGE) {
+      const { data, error } = await supabase
+        .from("order_items")
+        .select("order_id, variant_id, quantity, price_at_purchase, product_variants(size, color, barcode, products(name, brand, base_price, style_code))")
+        .in("order_id", chunk)
+        .range(start, start + PAGE - 1);
 
-    if (error || !data) continue;
-    for (const row of data as Array<LineRow & { order_id?: string }>) {
-      const orderId = row.order_id ? String(row.order_id) : "";
-      const line = normalizeLine(row);
-      if (!orderId || !line) continue;
-      const current = itemsByOrder.get(orderId) ?? [];
-      current.push(line);
-      itemsByOrder.set(orderId, current);
+      if (error || !data) break;
+      for (const row of data as Array<LineRow & { order_id?: string }>) {
+        const orderId = row.order_id ? String(row.order_id) : "";
+        const line = normalizeLine(row);
+        if (!orderId || !line) continue;
+        const current = itemsByOrder.get(orderId) ?? [];
+        current.push(line);
+        itemsByOrder.set(orderId, current);
+      }
+      if (data.length < PAGE) break;
     }
   }
 
@@ -226,28 +232,39 @@ function toAdminOrder(order: OrderRow, items: OrderLineItem[]): AdminOrder {
   };
 }
 
+async function fetchOrderPages(
+  supabase: SupabaseClient,
+  select: string,
+  options?: { source?: OrderSource; from?: string; to?: string }
+): Promise<{ rows: OrderRow[]; error: { message: string; code?: string } | null }> {
+  const rows: OrderRow[] = [];
+  for (let start = 0; start < 50_000; start += PAGE) {
+    let query = supabase.from("orders").select(select);
+    if (options?.source) query = query.eq("source", options.source);
+    if (options?.from) query = query.gte("created_at", options.from);
+    if (options?.to) query = query.lt("created_at", options.to);
+    const { data, error } = await query
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(start, start + PAGE - 1);
+    if (error) return { rows, error };
+    const page = (data ?? []) as unknown as OrderRow[];
+    rows.push(...page);
+    if (page.length < PAGE) break;
+  }
+  return { rows, error: null };
+}
+
 export async function listAdminOrders(
   supabase: SupabaseClient,
   options?: { source?: OrderSource; from?: string; to?: string }
 ): Promise<AdminOrder[]> {
   const nestedSelect = `*, ${ORDER_ITEMS_SELECT}`;
-  let query = supabase.from("orders").select(nestedSelect);
-  if (options?.source) query = query.eq("source", options.source);
-  if (options?.from) query = query.gte("created_at", options.from);
-  if (options?.to) query = query.lt("created_at", options.to);
-
-  let { data, error } = await query.order("created_at", { ascending: false });
+  let { rows, error } = await fetchOrderPages(supabase, nestedSelect, options);
 
   if (error) {
-    let fallback = supabase.from("orders").select("*");
-    if (options?.source) fallback = fallback.eq("source", options.source);
-    if (options?.from) fallback = fallback.gte("created_at", options.from);
-    if (options?.to) fallback = fallback.lt("created_at", options.to);
-    const retry = await fallback.order(
-      error.message.toLowerCase().includes("created_at") ? "id" : "created_at",
-      { ascending: false }
-    );
-    data = retry.data;
+    const retry = await fetchOrderPages(supabase, "*", options);
+    rows = retry.rows;
     error = retry.error;
   }
 
@@ -261,10 +278,9 @@ export async function listAdminOrders(
     throw new Error(error.message + extra);
   }
 
-  const orders = (data ?? []) as OrderRow[];
-  const itemsByOrder = await loadItemsForOrders(supabase, orders);
+  const itemsByOrder = await loadItemsForOrders(supabase, rows);
 
-  return orders.map((order) => toAdminOrder(order, itemsByOrder.get(order.id) ?? []));
+  return rows.map((order) => toAdminOrder(order, itemsByOrder.get(order.id) ?? []));
 }
 
 export async function getAdminOrder(

@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import { listAdminOrders } from "@/lib/adminOrders";
+import { addDays } from "@/lib/salesReport";
 import type { AdminOrder, OrderSource } from "@/types/order";
 import { OrdersList, type OrdersListFocus } from "@/components/admin/orders/OrdersList";
 
@@ -12,6 +13,11 @@ type Loaded = { key: number; orders: AdminOrder[]; error: string | null };
 function parseSource(value: string | null): OrderSource | "all" {
   if (value === "POS" || value === "ONLINE") return value;
   return "all";
+}
+
+/** Midnight at the start of a shop day, as an ISO timestamp. */
+function shopDayStart(ymd: string) {
+  return new Date(`${ymd}T00:00:00+05:30`).toISOString();
 }
 
 function OrdersPageInner() {
@@ -33,7 +39,11 @@ function OrdersPageInner() {
 
   useEffect(() => {
     let cancelled = false;
-    listAdminOrders(supabase)
+    const from = focus.from && /^\d{4}-\d{2}-\d{2}$/.test(focus.from) ? shopDayStart(focus.from) : undefined;
+    const to =
+      focus.to && /^\d{4}-\d{2}-\d{2}$/.test(focus.to) ? shopDayStart(addDays(focus.to, 1)) : undefined;
+    const source = focus.source === "POS" || focus.source === "ONLINE" ? focus.source : undefined;
+    listAdminOrders(supabase, { from, to, source })
       .then((orders) => {
         if (!cancelled) setLoaded({ key: reloadKey, orders, error: null });
       })
@@ -49,7 +59,7 @@ function OrdersPageInner() {
     return () => {
       cancelled = true;
     };
-  }, [reloadKey]);
+  }, [reloadKey, focus.from, focus.to, focus.source]);
 
   return (
     <OrdersList
