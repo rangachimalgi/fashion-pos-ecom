@@ -189,13 +189,10 @@ function compactLeft(rows: LeftRow[]): Array<Extract<LeftRow, { kind: "line" | "
   return compact;
 }
 
-function pairSides(left: LeftRow[], right: RightRow[]): LegacyPurchaseLine[] {
-  const compact = compactLeft(left);
-  if (compact.length !== right.length) {
-    throw new Error(
-      "This purchase report could not be read cleanly. The date/supplier pages and the quantity pages do not line up."
-    );
-  }
+function linesFromPairedRows(
+  compact: Array<Extract<LeftRow, { kind: "line" | "total" }>>,
+  right: RightRow[]
+): LegacyPurchaseLine[] {
   const lines: LegacyPurchaseLine[] = [];
   for (let index = 0; index < compact.length; index += 1) {
     const side = compact[index];
@@ -214,6 +211,38 @@ function pairSides(left: LeftRow[], right: RightRow[]): LegacyPurchaseLine[] {
     });
   }
   return lines;
+}
+
+function totalsMatch(lines: LegacyPurchaseLine[], total: RightRow) {
+  const qty = round3(lines.reduce((sum, line) => sum + line.qty, 0));
+  const mtrs = round3(lines.reduce((sum, line) => sum + line.mtrs, 0));
+  const value = round2(lines.reduce((sum, line) => sum + line.value, 0));
+  return (
+    Math.abs(qty - total.qty) < 0.001 &&
+    Math.abs(mtrs - total.mtrs) < 0.001 &&
+    Math.abs(value - total.value) < 0.02
+  );
+}
+
+function pairSides(left: LeftRow[], right: RightRow[]): LegacyPurchaseLine[] {
+  const compact = compactLeft(left);
+  let nums = right;
+
+  // The last quantity page ends with Grand Totals. Those words sit on the
+  // previous page, so the totals row itself looks like one extra quantity line.
+  if (compact.length + 1 === nums.length) {
+    const candidate = nums[nums.length - 1];
+    const rest = nums.slice(0, -1);
+    const trial = linesFromPairedRows(compact, rest);
+    if (trial.length > 0 && totalsMatch(trial, candidate)) nums = rest;
+  }
+
+  if (compact.length !== nums.length) {
+    throw new Error(
+      "This purchase report could not be read cleanly. The date/supplier pages and the quantity pages do not line up."
+    );
+  }
+  return linesFromPairedRows(compact, nums);
 }
 
 function linesFromCombinedText(rawLines: string[]): LegacyPurchaseLine[] {
