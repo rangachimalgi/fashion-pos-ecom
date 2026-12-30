@@ -155,7 +155,7 @@ export function TaxInvoiceReceipt({ receipt }: { receipt: PosReceipt }) {
             {receipt.exchangeOfBillNo ? "Amount due" : "Net amount"}
           </span>
           <span className="text-[17px] leading-none font-bold tabular-nums">
-            <span className="mr-1 text-[10px] font-normal">Rs</span>
+            <span className="mr-1 text-[10px] font-normal">Rs.</span>
             {inr(receipt.amountDue ?? receipt.netAmount)}
           </span>
         </div>

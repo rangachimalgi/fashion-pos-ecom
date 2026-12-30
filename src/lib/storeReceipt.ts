@@ -6,7 +6,7 @@ export const STORE_RECEIPT = {
     "C.K. NAGAR, HOSA ROAD",
     "BENGALURU 560100",
   ],
-  gstin: "29AWIPN1B5TE229",
+  gstin: "29AWIPN1B5TE2Z9",
   phone: "9739749756",
   cgstRate: 2.5,
   sgstRate: 2.5,
