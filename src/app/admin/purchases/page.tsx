@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { FileSpreadsheet, Plus, Search } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ChevronRight, FileSpreadsheet, Plus, Search } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { listPurchases, type PurchaseSummary } from "@/lib/purchases";
-import { listLegacyPurchaseBills } from "@/lib/legacyPurchaseImport";
+import { listLegacyPurchaseBills, purchaseDetailHref } from "@/lib/legacyPurchaseImport";
 import { periodLabel } from "@/lib/salesReport";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,6 +28,7 @@ function inr(value: number) {
 type ListedPurchase = PurchaseSummary & { legacy?: boolean };
 
 export default function PurchasesPage() {
+  const router = useRouter();
   const [purchases, setPurchases] = useState<ListedPurchase[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -138,46 +140,65 @@ export default function PurchasesPage() {
               <TableHead>Supplier invoice</TableHead>
               <TableHead className="text-right">Pieces</TableHead>
               <TableHead className="text-right">Net invoice</TableHead>
+              <TableHead className="w-8" aria-hidden />
             </TableRow>
           </TableHeader>
           <TableBody>
             {loading ? (
               <TableRow>
-                <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
+                <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
                   Loading…
                 </TableCell>
               </TableRow>
             ) : shown.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
+                <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
                   {purchases.length === 0 ? "No purchases yet." : "Nothing matches your search."}
                 </TableCell>
               </TableRow>
             ) : (
-              shown.map((purchase) => (
-                <TableRow key={purchase.id}>
-                  <TableCell className="font-medium">
-                    <Link href={`/admin/purchases/${purchase.id}`} className="hover:underline">
-                      #{purchase.entry_no}
-                    </Link>
-                    {purchase.legacy ? (
-                      <span className="ml-2 text-[11px] font-normal text-muted-foreground">Old</span>
-                    ) : null}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">{periodLabel(purchase.entry_date, "day")}</TableCell>
-                  <TableCell>{purchase.supplier_name}</TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {purchase.supplier_invoice_no || "—"}
-                    {purchase.supplier_invoice_date
-                      ? ` · ${periodLabel(purchase.supplier_invoice_date, "day")}`
-                      : ""}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">{purchase.total_pieces}</TableCell>
-                  <TableCell className="text-right font-semibold tabular-nums">
-                    {inr(purchase.net_invoice)}
-                  </TableCell>
-                </TableRow>
-              ))
+              shown.map((purchase) => {
+                const href = purchaseDetailHref(purchase.id);
+                return (
+                  <TableRow
+                    key={purchase.id}
+                    tabIndex={0}
+                    onClick={() => router.push(href)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") router.push(href);
+                    }}
+                    className="group cursor-pointer outline-none transition-colors hover:bg-muted/40 focus-visible:bg-muted/40"
+                  >
+                    <TableCell className="font-medium">
+                      <Link
+                        href={href}
+                        onClick={(event) => event.stopPropagation()}
+                        className="hover:underline"
+                      >
+                        #{purchase.entry_no}
+                      </Link>
+                      {purchase.legacy ? (
+                        <span className="ml-2 text-[11px] font-normal text-muted-foreground">Old</span>
+                      ) : null}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">{periodLabel(purchase.entry_date, "day")}</TableCell>
+                    <TableCell>{purchase.supplier_name}</TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {purchase.supplier_invoice_no || "—"}
+                      {purchase.supplier_invoice_date
+                        ? ` · ${periodLabel(purchase.supplier_invoice_date, "day")}`
+                        : ""}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{purchase.total_pieces}</TableCell>
+                    <TableCell className="text-right font-semibold tabular-nums">
+                      {inr(purchase.net_invoice)}
+                    </TableCell>
+                    <TableCell className="pr-3 text-right">
+                      <ChevronRight className="inline size-4 text-muted-foreground/50 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
+                    </TableCell>
+                  </TableRow>
+                );
+              })
             )}
           </TableBody>
           {!loading && shown.length > 0 ? (
@@ -188,6 +209,7 @@ export default function PurchasesPage() {
                 </TableCell>
                 <TableCell className="text-right font-semibold tabular-nums">{totals.pieces}</TableCell>
                 <TableCell className="text-right font-semibold tabular-nums">{inr(totals.amount)}</TableCell>
+                <TableCell />
               </TableRow>
             </TableFooter>
           ) : null}

@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Printer, Trash2 } from "lucide-react";
+import { ArrowLeft, Printer, Trash2 } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { deletePurchase, getPurchase, type PurchaseDetail } from "@/lib/purchases";
 import {
@@ -27,6 +27,17 @@ function money(value: number) {
   return value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+function safeBackHref(raw: string | null): string {
+  if (!raw) return "/admin/purchases";
+  try {
+    const decoded = decodeURIComponent(raw);
+    if (decoded.startsWith("/admin/")) return decoded;
+  } catch {
+    /* ignore bad encoding */
+  }
+  return "/admin/purchases";
+}
+
 export default function PurchaseDetailPage() {
   return (
     <Suspense fallback={<p className="px-6 py-8 text-sm text-muted-foreground">Loading…</p>}>
@@ -41,6 +52,8 @@ function PurchaseDetailInner() {
   const router = useRouter();
   const id = params.id;
   const justSaved = searchParams.get("saved") === "1";
+  const backHref = safeBackHref(searchParams.get("back"));
+  const backLabel = backHref.startsWith("/admin/reports/purchases") ? "Back to purchases report" : "Purchases";
 
   const [purchase, setPurchase] = useState<PurchaseDetail | null>(null);
   const [legacy, setLegacy] = useState<LegacyPurchaseBill | null>(null);
@@ -96,6 +109,13 @@ function PurchaseDetailInner() {
     const showMtrs = legacy.lines.some((line) => line.mtrs > 0);
     return (
       <div className="flex flex-col gap-4 px-4 py-6 md:px-6">
+        <Link
+          href={backHref}
+          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <ArrowLeft className="size-4" />
+          {backLabel}
+        </Link>
         <section className="rounded-xl border border-border bg-white p-4">
           <p className="text-xs text-muted-foreground">Old purchase report</p>
           <h2 className="text-xl font-semibold tracking-tight">
@@ -108,36 +128,40 @@ function PurchaseDetailInner() {
           <p className="mt-2 text-sm text-muted-foreground">
             Brought in from the old software. Stock was not changed.
           </p>
-          <Link href="/admin/purchases" className="mt-3 inline-block text-sm underline">
-            Back to purchases
-          </Link>
         </section>
 
         <section className="overflow-x-auto rounded-xl border border-border bg-white">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>#</TableHead>
-                <TableHead>Item</TableHead>
-                <TableHead className="text-right">Qty</TableHead>
-                {showMtrs ? <TableHead className="text-right">Mtrs</TableHead> : null}
-                <TableHead className="text-right">ITEMVAL</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {legacy.lines.map((line) => (
-                <TableRow key={line.lineNo}>
-                  <TableCell className="text-muted-foreground">{line.lineNo}</TableCell>
-                  <TableCell className="font-medium">{line.item}</TableCell>
-                  <TableCell className="text-right tabular-nums">{line.qty}</TableCell>
-                  {showMtrs ? (
-                    <TableCell className="text-right tabular-nums">{line.mtrs || "—"}</TableCell>
-                  ) : null}
-                  <TableCell className="text-right font-semibold tabular-nums">{money(line.value)}</TableCell>
+          <h3 className="border-b border-border bg-muted/40 px-5 py-3 text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
+            Items · {legacy.lines.length}
+          </h3>
+          {legacy.lines.length === 0 ? (
+            <p className="px-5 py-12 text-center text-sm text-muted-foreground">No items stored for this purchase.</p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>#</TableHead>
+                  <TableHead>Item</TableHead>
+                  <TableHead className="text-right">Qty</TableHead>
+                  {showMtrs ? <TableHead className="text-right">Mtrs</TableHead> : null}
+                  <TableHead className="text-right">ITEMVAL</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {legacy.lines.map((line) => (
+                  <TableRow key={line.lineNo}>
+                    <TableCell className="text-muted-foreground">{line.lineNo}</TableCell>
+                    <TableCell className="font-medium">{line.item}</TableCell>
+                    <TableCell className="text-right tabular-nums">{line.qty}</TableCell>
+                    {showMtrs ? (
+                      <TableCell className="text-right tabular-nums">{line.mtrs || "—"}</TableCell>
+                    ) : null}
+                    <TableCell className="text-right font-semibold tabular-nums">{money(line.value)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
         </section>
 
         <section className="ml-auto w-full max-w-sm rounded-xl border border-border bg-white p-4">
@@ -164,8 +188,8 @@ function PurchaseDetailInner() {
     return (
       <div className="px-6 py-8 text-sm">
         <p className={error ? "text-destructive" : "text-muted-foreground"}>{error ?? "Purchase not found."}</p>
-        <Link href="/admin/purchases" className="mt-2 inline-block underline">
-          Back to purchases
+        <Link href={backHref} className="mt-2 inline-block underline">
+          {backLabel}
         </Link>
       </div>
     );
@@ -186,6 +210,14 @@ function PurchaseDetailInner() {
           {error}
         </p>
       ) : null}
+
+      <Link
+        href={backHref}
+        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+      >
+        <ArrowLeft className="size-4" />
+        {backLabel}
+      </Link>
 
       <section className="flex flex-wrap items-start gap-4 rounded-xl border border-border bg-white p-4">
         <div className="min-w-0">
@@ -235,6 +267,12 @@ function PurchaseDetailInner() {
       </section>
 
       <section className="overflow-x-auto rounded-xl border border-border bg-white">
+        <h3 className="border-b border-border bg-muted/40 px-5 py-3 text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
+          Items · {purchase.items.length}
+        </h3>
+        {purchase.items.length === 0 ? (
+          <p className="px-5 py-12 text-center text-sm text-muted-foreground">No items stored for this purchase.</p>
+        ) : (
         <Table className="min-w-[1100px]">
           <TableHeader>
             <TableRow>
@@ -284,6 +322,7 @@ function PurchaseDetailInner() {
             ))}
           </TableBody>
         </Table>
+        )}
       </section>
 
       <section className="ml-auto w-full max-w-sm rounded-xl border border-border bg-white p-4">

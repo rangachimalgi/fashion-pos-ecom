@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Download, FileText } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { listSuppliers, type Supplier } from "@/lib/purchases";
+import { purchaseDetailHref } from "@/lib/legacyPurchaseImport";
 import {
   VIEW_LABELS,
   buildTable,
@@ -57,6 +59,7 @@ function show(cell: string | number, kind: CellKind) {
 const SCREEN_ROW_LIMIT = 300;
 
 export default function PurchasesReportPage() {
+  const router = useRouter();
   const [preset, setPreset] = useState<ReportPreset>("thisMonth");
   const [from, setFrom] = useState(() => presetRange("thisMonth").from);
   const [to, setTo] = useState(() => presetRange("thisMonth").to);
@@ -127,6 +130,10 @@ export default function PurchasesReportPage() {
 
   const totals = useMemo(() => sumBills(data?.bills ?? []), [data]);
   const table = useMemo(() => (data ? buildTable(view, data) : null), [data, view]);
+  const billHrefs = useMemo(
+    () => (data?.bills ?? []).map((bill) => `${purchaseDetailHref(bill.id)}?back=${encodeURIComponent("/admin/reports/purchases")}`),
+    [data]
+  );
   const hasData = Boolean(data && data.bills.length > 0);
 
   const choosePreset = (id: Exclude<ReportPreset, "custom">) => {
@@ -343,22 +350,45 @@ export default function PurchasesReportPage() {
                   </TableCell>
                 </TableRow>
               ) : (
-                shownRows.map((row, rowIndex) => (
-                  <TableRow key={rowIndex}>
-                    {row.map((cell, index) => (
-                      <TableCell
-                        key={index}
-                        className={cn(
-                          "whitespace-nowrap",
-                          table.cols[index].kind !== "text" && "text-right tabular-nums",
-                          index === (view === "bills" || view === "items" ? 3 : 0) && "font-medium"
-                        )}
-                      >
-                        {show(cell, table.cols[index].kind)}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                ))
+                shownRows.map((row, rowIndex) => {
+                  const href =
+                    view === "bills"
+                      ? billHrefs[rowIndex]
+                      : view === "items" && data?.lines[rowIndex]
+                        ? `${purchaseDetailHref(data.lines[rowIndex].billId)}?back=${encodeURIComponent("/admin/reports/purchases")}`
+                        : null;
+                  return (
+                    <TableRow
+                      key={rowIndex}
+                      tabIndex={href ? 0 : undefined}
+                      onClick={href ? () => router.push(href) : undefined}
+                      onKeyDown={
+                        href
+                          ? (event) => {
+                              if (event.key === "Enter") router.push(href);
+                            }
+                          : undefined
+                      }
+                      className={cn(
+                        href &&
+                          "group cursor-pointer outline-none transition-colors hover:bg-muted/40 focus-visible:bg-muted/40"
+                      )}
+                    >
+                      {row.map((cell, index) => (
+                        <TableCell
+                          key={index}
+                          className={cn(
+                            "whitespace-nowrap",
+                            table.cols[index].kind !== "text" && "text-right tabular-nums",
+                            index === (view === "bills" || view === "items" ? 3 : 0) && "font-medium"
+                          )}
+                        >
+                          {show(cell, table.cols[index].kind)}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  );
+                })
               )}
             </TableBody>
             {!loading && table?.foot && shownRows.length > 0 ? (

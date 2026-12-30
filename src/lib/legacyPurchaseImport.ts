@@ -453,6 +453,15 @@ export function legacyPurchaseBillId(date: string, doc: string) {
   return `legacy_${date}_${doc}`;
 }
 
+/** Report rows use `legacy:date:doc`. The purchase page uses `legacy_date_doc`. */
+export function purchaseDetailHref(id: string) {
+  if (id.startsWith("legacy:")) {
+    const [, date, ...doc] = id.split(":");
+    if (date && doc.length > 0) return `/admin/purchases/${legacyPurchaseBillId(date, doc.join(":"))}`;
+  }
+  return `/admin/purchases/${id}`;
+}
+
 export function parseLegacyPurchaseBillId(id: string): { date: string; doc: string } | null {
   const match = id.match(/^legacy_(\d{4}-\d{2}-\d{2})_(.+)$/);
   if (!match) return null;
