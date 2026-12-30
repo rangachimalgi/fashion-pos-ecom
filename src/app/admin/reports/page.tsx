@@ -61,6 +61,7 @@ export default function ReportsPage() {
   const [source, setSource] = useState<ReportSource>("ALL");
   const [splitGst, setSplitGst] = useState(true);
   const [tab, setTab] = useState<"day" | "month">("day");
+  const [chartHover, setChartHover] = useState<{ period: string; left: number } | null>(null);
 
   const [data, setData] = useState<ReportData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -175,6 +176,9 @@ export default function ReportsPage() {
 
   const chartRows = tab === "day" ? rows.slice(-62) : rows.slice(-24);
   const chartMax = Math.max(1, ...chartRows.map((row) => Math.abs(row.profit)));
+  const chartHoverRow = chartHover
+    ? chartRows.find((row) => row.period === chartHover.period) ?? null
+    : null;
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 py-6 md:px-6">
@@ -302,7 +306,10 @@ export default function ReportsPage() {
             type="button"
             size="sm"
             variant={tab === "day" ? "default" : "outline"}
-            onClick={() => setTab("day")}
+            onClick={() => {
+              setChartHover(null);
+              setTab("day");
+            }}
           >
             Daily
           </Button>
@@ -310,7 +317,10 @@ export default function ReportsPage() {
             type="button"
             size="sm"
             variant={tab === "month" ? "default" : "outline"}
-            onClick={() => setTab("month")}
+            onClick={() => {
+              setChartHover(null);
+              setTab("month");
+            }}
           >
             Monthly
           </Button>
@@ -356,15 +366,44 @@ export default function ReportsPage() {
               sales
               {tab === "day" && rows.length > 62 ? ", latest 62" : ""})
             </p>
-            <div className="flex h-24 items-end gap-0.5">
+            <div
+              className="relative flex h-24 items-end gap-0.5"
+              onMouseLeave={() => setChartHover(null)}
+            >
+              {chartHover && chartHoverRow ? (
+                <div
+                  className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-md bg-foreground px-2 py-1 text-[11px] whitespace-nowrap text-background shadow-sm"
+                  style={{ left: chartHover.left, top: -6 }}
+                >
+                  {periodLabel(chartHoverRow.period, tab, true)}: profit {inr(chartHoverRow.profit)}, sales{" "}
+                  {inr(chartHoverRow.gross)}
+                </div>
+              ) : null}
               {chartRows.map((row) => {
                 const height = Math.max(2, (Math.abs(row.profit) / chartMax) * 96);
+                const label = `${periodLabel(row.period, tab, true)}: profit ${inr(row.profit)}, sales ${inr(row.gross)}`;
                 return (
                   <div
                     key={row.period}
-                    title={`${periodLabel(row.period, tab, true)}: profit ${inr(row.profit)}, sales ${inr(row.gross)}`}
-                    className={cn("min-w-1 flex-1 rounded-t-sm", row.profit < 0 ? "bg-destructive" : "bg-foreground")}
+                    aria-label={label}
+                    className={cn(
+                      "min-w-1 flex-1 rounded-t-sm",
+                      row.profit < 0 ? "bg-destructive" : "bg-foreground",
+                      chartHover?.period === row.period && "opacity-80"
+                    )}
                     style={{ height }}
+                    onMouseEnter={(event) => {
+                      const bar = event.currentTarget;
+                      const chart = bar.parentElement;
+                      if (!chart) return;
+                      const barBox = bar.getBoundingClientRect();
+                      const chartBox = chart.getBoundingClientRect();
+                      const left = Math.min(
+                        Math.max(barBox.left - chartBox.left + barBox.width / 2, 140),
+                        Math.max(140, chartBox.width - 140)
+                      );
+                      setChartHover({ period: row.period, left });
+                    }}
                   />
                 );
               })}
