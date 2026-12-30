@@ -4,7 +4,7 @@ import { periodLabel, rangeLabel, SHOP_TIMEZONE } from "@/lib/salesReport";
 
 // ---------------------------------------------------------------------------
 // Purchases report (admin only: the database only lets admins read purchases).
-// No new migration: it reads the purchases / purchase_items tables from 019.
+// Reads purchases / purchase_items from 019, plus old-software rows from 046.
 // Dates filter on the ENTRY date (the day the purchase was entered).
 // ---------------------------------------------------------------------------
 
@@ -12,8 +12,10 @@ export type PurchaseReportFilters = {
   /** Inclusive YYYY-MM-DD, or "" for no limit. */
   from: string;
   to: string;
-  /** "" = every supplier. */
+  /** "" = every supplier. A live supplier id, or `legacy:Name` for an old-report supplier. */
   supplierId: string;
+  /** Used to match old-report rows, which only have the supplier name. */
+  supplierName?: string;
 };
 
 export type PurchaseBillRow = {
@@ -25,6 +27,8 @@ export type PurchaseBillRow = {
   invoiceNo: string;
   invoiceDate: string;
   pieces: number;
+  /** Metres from the old purchase report. 0 for purchases entered here. */
+  mtrs: number;
   /** qty x rate, before the supplier discount. */
   gross: number;
   discount: number;
@@ -55,6 +59,7 @@ export type PurchaseLineRow = {
   color: string;
   size: string;
   qty: number;
+  mtrs: number;
   rate: number;
   discPercent: number;
   gstPercent: number;
@@ -118,7 +123,9 @@ export async function fetchPurchaseReport(
       );
     if (filters.from) query = query.gte("entry_date", filters.from);
     if (filters.to) query = query.lte("entry_date", filters.to);
-    if (filters.supplierId) query = query.eq("supplier_id", filters.supplierId);
+    if (filters.supplierId && !filters.supplierId.startsWith("legacy:")) {
+      query = query.eq("supplier_id", filters.supplierId);
+    }
     return query.order("entry_no", { ascending: false }).range(start, end);
   });
 
@@ -130,28 +137,36 @@ export async function fetchPurchaseReport(
       );
     if (filters.from) query = query.gte("purchases.entry_date", filters.from);
     if (filters.to) query = query.lte("purchases.entry_date", filters.to);
-    if (filters.supplierId) query = query.eq("purchases.supplier_id", filters.supplierId);
+    if (filters.supplierId && !filters.supplierId.startsWith("legacy:")) {
+      query = query.eq("purchases.supplier_id", filters.supplierId);
+    }
     return query.order("id", { ascending: true }).range(start, end);
   });
 
-  const bills: PurchaseBillRow[] = billRows.map((row) => ({
-    id: String(row.id),
-    entryNo: Number(row.entry_no),
-    date: String(row.entry_date),
-    supplierId: String(row.supplier_id),
-    supplier: one(row.suppliers as { name?: string } | { name?: string }[] | null)?.name ?? "—",
-    invoiceNo: (row.supplier_invoice_no as string | null) ?? "",
-    invoiceDate: (row.supplier_invoice_date as string | null) ?? "",
-    pieces: Number(row.total_pieces),
-    gross: Number(row.gross_value),
-    discount: Number(row.discount_amount),
-    taxable: Number(row.net_items),
-    gst: Number(row.gst_total),
-    roundOff: Number(row.round_off),
-    total: Number(row.net_invoice),
-    cost: 0,
-    mrpValue: 0,
-  }));
+  const wantName = (filters.supplierName ?? "").trim().toLowerCase();
+  const legacyOnly = filters.supplierId.startsWith("legacy:");
+
+  const bills: PurchaseBillRow[] = billRows
+    .map((row) => ({
+      id: String(row.id),
+      entryNo: Number(row.entry_no),
+      date: String(row.entry_date),
+      supplierId: String(row.supplier_id),
+      supplier: one(row.suppliers as { name?: string } | { name?: string }[] | null)?.name ?? "—",
+      invoiceNo: (row.supplier_invoice_no as string | null) ?? "",
+      invoiceDate: (row.supplier_invoice_date as string | null) ?? "",
+      pieces: Number(row.total_pieces),
+      mtrs: 0,
+      gross: Number(row.gross_value),
+      discount: Number(row.discount_amount),
+      taxable: Number(row.net_items),
+      gst: Number(row.gst_total),
+      roundOff: Number(row.round_off),
+      total: Number(row.net_invoice),
+      cost: 0,
+      mrpValue: 0,
+    }))
+    .filter((bill) => !legacyOnly || bill.supplier.trim().toLowerCase() === wantName);
 
   const byId = new Map(bills.map((bill) => [bill.id, bill]));
   const lines: PurchaseLineRow[] = [];
@@ -180,6 +195,7 @@ export async function fetchPurchaseReport(
       color: String(row.color),
       size: String(row.size),
       qty,
+      mtrs: 0,
       rate: Number(row.rate),
       discPercent: Number(row.disc_percent),
       gstPercent: Number(row.gst_percent),
@@ -196,10 +212,110 @@ export async function fetchPurchaseReport(
     bill.mrpValue = round2(bill.mrpValue);
   }
 
+  const legacy = await fetchLegacyPurchaseRows(supabase, filters);
+  mergeLegacyPurchases(bills, lines, legacy, filters);
+
   // Newest purchase first; inside one purchase, in the order it was typed.
+  bills.sort((a, b) => b.entryNo - a.entryNo || (a.date < b.date ? 1 : -1));
   lines.sort((a, b) => b.entryNo - a.entryNo || a.lineNo - b.lineNo);
 
   return { bills, lines };
+}
+
+async function fetchLegacyPurchaseRows(
+  supabase: SupabaseClient,
+  filters: PurchaseReportFilters
+): Promise<Array<Record<string, unknown>>> {
+  const { data, error } = await supabase.rpc("legacy_purchase_rows", {
+    p_from: filters.from || null,
+    p_to: filters.to || null,
+  });
+  if (error) {
+    if (error.code === "PGRST202" || /legacy_purchase_rows|schema cache/i.test(error.message)) {
+      return [];
+    }
+    throw friendly(error);
+  }
+  return (data ?? []) as Array<Record<string, unknown>>;
+}
+
+function mergeLegacyPurchases(
+  bills: PurchaseBillRow[],
+  lines: PurchaseLineRow[],
+  rows: Array<Record<string, unknown>>,
+  filters: PurchaseReportFilters
+) {
+  const wantName = (filters.supplierName ?? "").trim().toLowerCase();
+  const byBill = new Map<string, PurchaseBillRow>();
+
+  for (const row of rows) {
+    const supplier = String(row.supplier ?? "").trim() || "—";
+    if (wantName && supplier.toLowerCase() !== wantName) continue;
+
+    const date = String(row.purchased_on);
+    const doc = String(row.doc_no);
+    const billId = `legacy:${date}:${doc}`;
+    const qty = Number(row.qty);
+    const mtrs = Number(row.mtrs);
+    const value = Number(row.item_value);
+    let bill = byBill.get(billId);
+    if (!bill) {
+      bill = {
+        id: billId,
+        entryNo: Number(doc) || 0,
+        date,
+        supplierId: `legacy:${supplier}`,
+        supplier,
+        invoiceNo: String(row.invoice_no ?? ""),
+        invoiceDate: "",
+        pieces: 0,
+        mtrs: 0,
+        gross: 0,
+        discount: 0,
+        taxable: 0,
+        gst: 0,
+        roundOff: 0,
+        total: 0,
+        cost: 0,
+        mrpValue: 0,
+      };
+      byBill.set(billId, bill);
+      bills.push(bill);
+    }
+
+    bill.pieces = round2(bill.pieces + qty);
+    bill.mtrs = Math.round((bill.mtrs + mtrs) * 1000) / 1000;
+    bill.gross = round2(bill.gross + value);
+    bill.taxable = bill.gross;
+    bill.total = bill.gross;
+    bill.cost = bill.gross;
+
+    lines.push({
+      billId,
+      lineNo: Number(row.line_no),
+      entryNo: bill.entryNo,
+      date,
+      supplier,
+      invoiceNo: bill.invoiceNo,
+      itemName: String(row.item_name ?? ""),
+      brand: "",
+      design: "",
+      department: "",
+      category: "",
+      color: "",
+      size: "",
+      qty,
+      mtrs,
+      rate: qty ? round2(value / qty) : 0,
+      discPercent: 0,
+      gstPercent: 0,
+      value,
+      unitCost: qty ? round2(value / qty) : 0,
+      costValue: value,
+      mrp: 0,
+      mrpValue: 0,
+    });
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -209,6 +325,7 @@ export async function fetchPurchaseReport(
 export type PurchaseTotals = {
   bills: number;
   pieces: number;
+  mtrs: number;
   gross: number;
   discount: number;
   taxable: number;
@@ -223,6 +340,7 @@ export function sumBills(bills: PurchaseBillRow[]): PurchaseTotals {
   const sum: PurchaseTotals = {
     bills: 0,
     pieces: 0,
+    mtrs: 0,
     gross: 0,
     discount: 0,
     taxable: 0,
@@ -235,6 +353,7 @@ export function sumBills(bills: PurchaseBillRow[]): PurchaseTotals {
   for (const bill of bills) {
     sum.bills += 1;
     sum.pieces += bill.pieces;
+    sum.mtrs += bill.mtrs;
     sum.gross += bill.gross;
     sum.discount += bill.discount;
     sum.taxable += bill.taxable;
@@ -247,6 +366,7 @@ export function sumBills(bills: PurchaseBillRow[]): PurchaseTotals {
   return {
     bills: sum.bills,
     pieces: sum.pieces,
+    mtrs: Math.round(sum.mtrs * 1000) / 1000,
     gross: round2(sum.gross),
     discount: round2(sum.discount),
     taxable: round2(sum.taxable),
@@ -266,7 +386,11 @@ export function groupBills(bills: PurchaseBillRow[], by: PurchaseGroupBy): Purch
   const buckets = new Map<string, { label: string; bills: PurchaseBillRow[] }>();
   for (const bill of bills) {
     const key =
-      by === "supplier" ? bill.supplierId : by === "month" ? `${bill.date.slice(0, 7)}-01` : bill.date;
+      by === "supplier"
+        ? bill.supplier.trim().toLowerCase()
+        : by === "month"
+          ? `${bill.date.slice(0, 7)}-01`
+          : bill.date;
     const label =
       by === "supplier" ? bill.supplier : periodLabel(key, by === "month" ? "month" : "day");
     const bucket = buckets.get(key);
@@ -324,6 +448,7 @@ export function buildTable(view: PurchaseView, data: PurchaseReportData): TableS
         { header: "Supplier invoice", kind: "text" },
         { header: "Invoice date", kind: "text" },
         { header: "Pieces", kind: "int" },
+        ...(data.bills.some((bill) => bill.mtrs > 0) ? [{ header: "Mtrs", kind: "int" as const }] : []),
         { header: "Gross", kind: "money" },
         { header: "Discount", kind: "money" },
         { header: "Taxable", kind: "money" },
@@ -338,6 +463,7 @@ export function buildTable(view: PurchaseView, data: PurchaseReportData): TableS
         b.invoiceNo || "—",
         dayText(b.invoiceDate) || "—",
         b.pieces,
+        ...(data.bills.some((bill) => bill.mtrs > 0) ? [b.mtrs] : []),
         b.gross,
         b.discount,
         b.taxable,
@@ -345,12 +471,28 @@ export function buildTable(view: PurchaseView, data: PurchaseReportData): TableS
         b.roundOff,
         b.total,
       ]),
-      foot: ["", "Total", "", "", "", t.pieces, t.gross, t.discount, t.taxable, t.gst, t.roundOff, t.total],
+      foot: [
+        "",
+        "Total",
+        "",
+        "",
+        "",
+        t.pieces,
+        ...(data.bills.some((bill) => bill.mtrs > 0) ? [t.mtrs] : []),
+        t.gross,
+        t.discount,
+        t.taxable,
+        t.gst,
+        t.roundOff,
+        t.total,
+      ],
     };
   }
 
   if (view === "items") {
     const qty = data.lines.reduce((s, l) => s + l.qty, 0);
+    const mtrs = round2(data.lines.reduce((s, l) => s + l.mtrs, 0));
+    const showMtrs = data.lines.some((line) => line.mtrs > 0);
     const value = round2(data.lines.reduce((s, l) => s + l.value, 0));
     const cost = round2(data.lines.reduce((s, l) => s + l.costValue, 0));
     const mrp = round2(data.lines.reduce((s, l) => s + l.mrpValue, 0));
@@ -366,6 +508,7 @@ export function buildTable(view: PurchaseView, data: PurchaseReportData): TableS
         { header: "Colour", kind: "text" },
         { header: "Size", kind: "text" },
         { header: "Qty", kind: "int" },
+        ...(showMtrs ? [{ header: "Mtrs", kind: "int" as const }] : []),
         { header: "Rate", kind: "money" },
         { header: "Disc %", kind: "pct" },
         { header: "GST %", kind: "pct" },
@@ -382,10 +525,11 @@ export function buildTable(view: PurchaseView, data: PurchaseReportData): TableS
         l.itemName,
         l.brand || "—",
         l.design || "—",
-        l.category,
-        l.color,
-        l.size,
+        l.category || "—",
+        l.color || "—",
+        l.size || "—",
         l.qty,
+        ...(showMtrs ? [l.mtrs] : []),
         l.rate,
         l.discPercent,
         l.gstPercent,
@@ -395,7 +539,7 @@ export function buildTable(view: PurchaseView, data: PurchaseReportData): TableS
         l.mrp,
         l.mrpValue,
       ]),
-      foot: ["", "Total", "", "", "", "", "", "", "", qty, "", "", "", value, "", cost, "", mrp],
+      foot: ["", "Total", "", "", "", "", "", "", "", qty, ...(showMtrs ? [mtrs] : []), "", "", "", value, "", cost, "", mrp],
     };
   }
 
@@ -446,6 +590,7 @@ export function summaryLines(
     ["Purchase bills", t.bills, "int"],
     ["Suppliers", suppliers, "int"],
     ["Pieces bought", t.pieces, "int"],
+    ...(t.mtrs > 0 ? ([["Metres", t.mtrs, "int"]] as Array<[string, Cell, CellKind]>) : []),
     ["Gross value (before discount)", t.gross, "money"],
     ["Supplier discount", t.discount, "money"],
     ["Taxable value", t.taxable, "money"],

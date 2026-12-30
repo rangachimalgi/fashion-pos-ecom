@@ -55,6 +55,7 @@ Never change schema only in the dashboard without a matching file here.
 | `043_legacy_gst.sql` | Import the old software's HSN GST summary for a date range. The GST report uses that file for those dates so bills are not counted twice | Run after 021 |
 | `044_admin_exchange_no_window.sql` | Admin POS login can exchange a bill with no day limit. Staff and managers still use the 2-day window | Run after 042 |
 | `045_legacy_sales_returns.sql` | Old sales import keeps A1/A2 codes and sales returns, and re-importing the same file rewrites bills already brought in | Run after 040, with the matching app deploy |
+| `046_legacy_purchases.sql` | Import the old software's purchase report. The Purchases report shows those rows. Stock is not changed | Run after 019 |
 ## Security model (after 013)
 
 - Catalog tables: public read, staff-only write (`is_staff()` = row in `profiles`).

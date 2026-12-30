@@ -64,15 +64,21 @@ export default function PurchasesReportPage() {
   const [view, setView] = useState<PurchaseView>("bills");
 
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [legacySuppliers, setLegacySuppliers] = useState<string[]>([]);
   const [data, setData] = useState<PurchaseReportData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState<"xlsx" | "pdf" | null>(null);
 
   const rangeInvalid = Boolean(from && to && from > to);
+  const supplierName = supplierId.startsWith("legacy:")
+    ? supplierId.slice("legacy:".length)
+    : supplierId
+      ? (suppliers.find((supplier) => supplier.id === supplierId)?.name ?? "Selected supplier")
+      : "All suppliers";
   const filters: PurchaseReportFilters = useMemo(
-    () => ({ from, to, supplierId }),
-    [from, to, supplierId]
+    () => ({ from, to, supplierId, supplierName: supplierId ? supplierName : "" }),
+    [from, to, supplierId, supplierName]
   );
 
   useEffect(() => {
@@ -98,6 +104,16 @@ export default function PurchasesReportPage() {
         setData(result);
         setError(null);
         setLoading(false);
+        if (!supplierId) {
+          const known = new Set(suppliers.map((supplier) => supplier.name.trim().toLowerCase()));
+          const names = new Set<string>();
+          for (const bill of result.bills) {
+            if (bill.supplierId.startsWith("legacy:") && !known.has(bill.supplier.trim().toLowerCase())) {
+              names.add(bill.supplier);
+            }
+          }
+          setLegacySuppliers([...names].sort((a, b) => a.localeCompare(b)));
+        }
       })
       .catch((err) => {
         if (cancelled) return;
@@ -107,11 +123,7 @@ export default function PurchasesReportPage() {
     return () => {
       cancelled = true;
     };
-  }, [filters, rangeInvalid]);
-
-  const supplierName = supplierId
-    ? (suppliers.find((supplier) => supplier.id === supplierId)?.name ?? "Selected supplier")
-    : "All suppliers";
+  }, [filters, rangeInvalid, supplierId, suppliers]);
 
   const totals = useMemo(() => sumBills(data?.bills ?? []), [data]);
   const table = useMemo(() => (data ? buildTable(view, data) : null), [data, view]);
@@ -149,6 +161,9 @@ export default function PurchasesReportPage() {
   const cards = [
     { label: "Total purchased", value: inr(totals.total), strong: true, sub: `${totals.bills} bills` },
     { label: "Pieces bought", value: totals.pieces.toLocaleString("en-IN") },
+    ...(totals.mtrs > 0
+      ? [{ label: "Metres", value: totals.mtrs.toLocaleString("en-IN", { maximumFractionDigits: 3 }) }]
+      : []),
     { label: "Gross (before discount)", value: inr(totals.gross) },
     { label: "Supplier discount", value: inr(totals.discount) },
     { label: "Taxable value", value: inr(totals.taxable) },
@@ -215,6 +230,11 @@ export default function PurchasesReportPage() {
               {suppliers.map((supplier) => (
                 <option key={supplier.id} value={supplier.id}>
                   {supplier.name}
+                </option>
+              ))}
+              {legacySuppliers.map((name) => (
+                <option key={`legacy:${name}`} value={`legacy:${name}`}>
+                  {name}
                 </option>
               ))}
             </select>
@@ -371,7 +391,8 @@ export default function PurchasesReportPage() {
         <p className="mt-3 text-xs text-muted-foreground">
           Gross is quantity × rate. Taxable is after the supplier discount, before GST. Cost of pieces
           includes the supplier&apos;s GST, the same cost the POS uses for profit. Value at MRP is what the
-          pieces are priced at in the shop (MRP includes the GST you collect when selling).
+          pieces are priced at in the shop (MRP includes the GST you collect when selling). Old purchase
+          report rows use ITEMVAL as the bill total; that file has no GST or MRP split.
         </p>
       </section>
     </div>
