@@ -152,15 +152,26 @@
     display: none !important;
   }
 
-  /* Weight 400, not 900. 900 is the typeface's "black" weight, so the
-     thermal printer stamped every letter extra thick. Colour stays black.
-     Only the net amount (font-bold) stays heavy. */
+  /* Thermal heads print hairline type faintly, and black weight turns muddy.
+     Body stays a clean medium sans. The brand lines keep their own serif. */
   .pos-receipt {
-    font-family: Arial, Helvetica, sans-serif !important;
-    font-weight: 400 !important;
+    font-family: "Segoe UI", Calibri, var(--font-geist-sans), sans-serif !important;
+    font-weight: 500 !important;
     font-synthesis: none;
-    letter-spacing: normal;
+    letter-spacing: 0.01em;
     color: #000 !important;
+  }
+
+  .pos-receipt .receipt-brand,
+  .pos-receipt .receipt-thanks {
+    font-family: "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.14em;
+  }
+
+  .pos-receipt .receipt-thanks {
+    font-weight: 500 !important;
+    letter-spacing: 0.04em;
   }
 
   /* Receipt: an 80 mm roll only prints about 72 mm (the printer cannot print on the outer ~4 mm of each
@@ -207,6 +218,8 @@
     height: auto !important;
     min-height: 0 !important;
     overflow: visible !important;
+    padding-top: 3.5mm !important;
+    padding-bottom: 5mm !important;
   }
 
   /* Hang tags: driver paper "USER" = 101.6 x 152.4 mm portrait. Sticker rows (2 stickers of

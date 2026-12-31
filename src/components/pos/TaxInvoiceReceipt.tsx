@@ -5,59 +5,51 @@ function inr(n: number) {
   return n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-const SERIF = "font-[Georgia,'Times_New_Roman',serif]";
+const SANS = "font-['Segoe_UI',Calibri,var(--font-geist-sans),sans-serif]";
+const SERIF = "font-['Palatino_Linotype',Palatino,Georgia,'Times_New_Roman',serif]";
 
 /** Compact caption. Tracking stays tight so thermal type does not look spaced out. */
 function Caption({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return <p className={`text-[8.5px] leading-none tracking-[0.04em] uppercase ${className}`}>{children}</p>;
+  return (
+    <p className={`text-[8px] font-semibold leading-none tracking-[0.12em] uppercase ${className}`}>
+      {children}
+    </p>
+  );
 }
 
 /**
- * 80mm thermal receipt (prints about 72mm wide). Body type stays black; a soft
- * upright brand watermark sits behind the content. Bold reserved for the amount to pay.
+ * 80mm thermal receipt (prints about 72mm wide). Clean type, no watermark over
+ * the lines. Bold reserved for the amount to pay.
  */
 export function TaxInvoiceReceipt({ receipt }: { receipt: PosReceipt }) {
   return (
-    <div className="pos-receipt relative mx-auto w-[72mm] overflow-hidden bg-white px-[3mm] pt-[2.5mm] pb-[3mm] font-[Arial,Helvetica,sans-serif] text-[11px] leading-[1.25] text-black">
-      {/* Background watermark — logo only, upright, soft */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center overflow-hidden"
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element -- plain img prints reliably on the receipt */}
-        <img
-          src="/brand/logo.png"
-          alt=""
-          width={128}
-          height={86}
-          className="h-[26mm] w-auto object-contain"
-          style={{ opacity: 0.18 }}
-        />
-      </div>
-
-      <div className="relative z-10">
+    <div
+      className={`pos-receipt relative mx-auto w-[72mm] overflow-visible bg-white px-[3.5mm] pt-[3.5mm] pb-[5mm] ${SANS} text-[11px] font-medium leading-[1.3] text-black`}
+    >
       {/* ---------- Letterhead ---------- */}
       <header className="text-center">
-        <p className="text-[10px] tracking-[0.08em] uppercase">{STORE_RECEIPT.name}</p>
-        <p className={`mt-0.5 ${SERIF} text-[22px] leading-none tracking-[0.12em]`}>
+        <p className="text-[9px] font-semibold tracking-[0.22em] uppercase">{STORE_RECEIPT.name}</p>
+        <p className={`receipt-brand mt-1 ${SERIF} text-[26px] font-semibold leading-none tracking-[0.16em]`}>
           {STORE_RECEIPT.nameLine2}
         </p>
-        <div className="mx-auto mt-1.5 flex items-center gap-1.5">
+        <div className="mx-auto mt-2 flex items-center gap-1.5">
           <span className="h-px flex-1 bg-black" />
           <span className="size-0.75 rotate-45 bg-black" />
           <span className="h-px flex-1 bg-black" />
         </div>
-        <p className="mt-1.5 text-[9.5px] leading-[1.3]">
+        <p className="mt-1.5 text-[9.5px] leading-[1.35]">
           {STORE_RECEIPT.addressLines.map((line) => (
             <span key={line} className="block">
               {line}
             </span>
           ))}
         </p>
-        <p className="mt-1 text-[9.5px]">
-          GSTIN {STORE_RECEIPT.gstin} <span className="mx-0.5">·</span> Ph {STORE_RECEIPT.phone}
+        <p className="mt-1 text-[9.5px] tracking-[0.02em]">
+          GSTIN {STORE_RECEIPT.gstin}
+          <span className="mx-1">·</span>
+          Ph {STORE_RECEIPT.phone}
         </p>
-        <p className="mt-2 inline-block border border-black px-2.5 py-0.5 text-[9.5px] tracking-[0.08em] uppercase">
+        <p className="mt-2 inline-block border border-black px-3 py-0.5 text-[9px] font-semibold tracking-[0.16em] uppercase">
           Tax Invoice
         </p>
       </header>
@@ -82,7 +74,7 @@ export function TaxInvoiceReceipt({ receipt }: { receipt: PosReceipt }) {
         <div className="mt-1.5 border-b border-dotted border-black/70 pb-1.5 text-[10.5px]">
           <Caption className="mb-0.5">Customer</Caption>
           {receipt.customerName ? (
-            <p className="leading-[1.25] uppercase">{receipt.customerName}</p>
+            <p className="leading-[1.25] tracking-[0.04em] uppercase">{receipt.customerName}</p>
           ) : null}
           {receipt.customerPhone ? (
             <p className="mt-0.5 tabular-nums">+91 {receipt.customerPhone}</p>
@@ -107,7 +99,7 @@ export function TaxInvoiceReceipt({ receipt }: { receipt: PosReceipt }) {
               }`}
             >
               <div className="min-w-0">
-                <p className="text-[11px] leading-[1.25] uppercase">{line.desc}</p>
+                <p className="text-[11.5px] leading-[1.25] tracking-[0.03em] uppercase">{line.desc}</p>
                 <p className="mt-0.5 text-[9px]">
                   {line.code}
                   {line.discountPercent > 0 ? ` · ${line.discountPercent}% off` : ""}
@@ -134,7 +126,9 @@ export function TaxInvoiceReceipt({ receipt }: { receipt: PosReceipt }) {
 
       <div className="border-t border-black pt-1.5">
         <p className="flex justify-between py-px">
-          <span>Subtotal · {receipt.itemCount} {receipt.itemCount === 1 ? "piece" : "pieces"}</span>
+          <span>
+            Subtotal · {receipt.itemCount} {receipt.itemCount === 1 ? "piece" : "pieces"}
+          </span>
           <span className="tabular-nums">{inr(receipt.total)}</span>
         </p>
         <p className="flex justify-between py-px">
@@ -151,11 +145,11 @@ export function TaxInvoiceReceipt({ receipt }: { receipt: PosReceipt }) {
 
       <div className="mt-1.5 border-y border-black py-0.5">
         <div className="flex items-baseline justify-between border-y border-black px-0 py-1.5">
-          <span className="text-[10px] tracking-[0.06em] uppercase">
+          <span className="text-[10px] font-semibold tracking-[0.12em] uppercase">
             {receipt.exchangeOfBillNo ? "Amount due" : "Net amount"}
           </span>
-          <span className="text-[17px] leading-none font-bold tabular-nums">
-            <span className="mr-1 text-[10px] font-normal">Rs.</span>
+          <span className="text-[18px] leading-none font-bold tabular-nums">
+            <span className="mr-1 text-[10px] font-semibold">Rs.</span>
             {inr(receipt.amountDue ?? receipt.netAmount)}
           </span>
         </div>
@@ -167,7 +161,7 @@ export function TaxInvoiceReceipt({ receipt }: { receipt: PosReceipt }) {
       </p>
 
       {/* ---------- Tax ---------- */}
-      <div className="mt-1.5 text-[9.5px] leading-[1.3]">
+      <div className="mt-1.5 text-[9.5px] leading-[1.35]">
         <Caption className="mb-0.5">Tax included</Caption>
         <p className="flex justify-between">
           <span>
@@ -187,7 +181,7 @@ export function TaxInvoiceReceipt({ receipt }: { receipt: PosReceipt }) {
       {(receipt.terms ?? STORE_RECEIPT.terms).length > 0 ? (
         <div className="mt-2 border-t border-dotted border-black pt-1.5">
           <Caption className="mb-0.5">Terms</Caption>
-          <ul className="text-[9px] leading-[1.3]">
+          <ul className="text-[9px] leading-[1.35]">
             {(receipt.terms ?? STORE_RECEIPT.terms).map((term) => (
               <li key={term} className="flex gap-1.5">
                 <span aria-hidden>·</span>
@@ -198,17 +192,16 @@ export function TaxInvoiceReceipt({ receipt }: { receipt: PosReceipt }) {
         </div>
       ) : null}
 
-      <footer className="mt-2.5 text-center">
+      <footer className="mt-3 text-center">
         <div className="mx-auto mb-1.5 flex items-center justify-center gap-1.5">
           <span className="h-px w-8 bg-black" />
           <span className="size-0.75 rotate-45 bg-black" />
           <span className="h-px w-8 bg-black" />
         </div>
-        <p className={`${SERIF} text-[12px]`}>
+        <p className={`receipt-thanks ${SERIF} text-[13px] leading-none`}>
           {STORE_RECEIPT.footer.charAt(0) + STORE_RECEIPT.footer.slice(1).toLowerCase()}
         </p>
       </footer>
-      </div>
     </div>
   );
 }

@@ -131,7 +131,10 @@ export function PosReceiptPreview({
     if (!style || !(receipt instanceof HTMLElement)) return;
     // 96 CSS px is one inch. A few millimetres past the last line lets the
     // cutter clear the thank-you line without feeding a blank strip.
-    const heightMm = Math.ceil((receipt.getBoundingClientRect().height * 25.4) / 96) + 4;
+    const px = Math.max(receipt.scrollHeight, receipt.getBoundingClientRect().height);
+    // Print can run a little taller than the on-screen bill. Leave room for the
+    // thank-you line and the cutter, without feeding a blank strip.
+    const heightMm = Math.ceil((px * 25.4) / 96) + 10;
     style.textContent = `@media print { @page { size: 80mm ${heightMm}mm; margin: 0; } }`;
   }, []);
 
@@ -157,12 +160,17 @@ export function PosReceiptPreview({
     const previousTitle = document.title;
     document.title = " ";
     document.documentElement.classList.add("print-receipt");
-    fitReceiptPage();
-    // window.print() can capture the page before the new paper size is applied.
-    requestAnimationFrame(() => {
-      window.print();
-      document.title = previousTitle;
-    });
+    const startPrint = () => {
+      fitReceiptPage();
+      // window.print() can capture the page before the new paper size is applied.
+      requestAnimationFrame(() => {
+        fitReceiptPage();
+        window.print();
+        document.title = previousTitle;
+      });
+    };
+    if (document.fonts?.ready) void document.fonts.ready.then(startPrint);
+    else startPrint();
   }, [fitReceiptPage]);
 
   // Enter / P prints the invoice. Ctrl+P (Cmd+P on a Mac) does the same, so
@@ -226,7 +234,7 @@ export function PosReceiptPreview({
             Preview only — this bill is not posted yet
           </p>
         )}
-        <div className="pos-print-root overflow-hidden rounded-2xl shadow-2xl print:rounded-none print:shadow-none">
+        <div className="pos-print-root overflow-hidden rounded-2xl shadow-2xl print:overflow-visible print:rounded-none print:shadow-none">
           <TaxInvoiceReceipt receipt={{ ...receipt, terms }} />
         </div>
       </div>
