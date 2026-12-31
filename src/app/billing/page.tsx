@@ -151,6 +151,11 @@ export default function BillingTerminal() {
     .filter((line) => line.quantity > 0);
   const credit = exchangingOrder ? exchangeCredit(returnLines, exchangeAvailability) : 0;
   const newTotal = couponPricing ? couponPricing.total : getGrandTotal();
+  const mrpTotal = ticket.reduce(
+    (sum, item) => sum + Number(item.product.base_price) * item.quantity,
+    0
+  );
+  const billDiscount = Math.max(0, Math.round((mrpTotal - newTotal) * 100) / 100);
   const amountDue = Math.max(0, Math.round((newTotal - credit) * 100) / 100);
 
   // Cash side of the bill: what the customer handed over and the change given.
@@ -1657,16 +1662,18 @@ export default function BillingTerminal() {
             </div>
           ) : null}
 
-          {couponPricing && couponPricing.discount > 0 ? (
+          {ticket.length > 0 ? (
             <div className="mb-2 space-y-0.5 font-sans text-[11px] text-slate-400">
               <div className="flex justify-between">
                 <span>MRP total</span>
-                <span className="tabular-nums text-slate-200">{formatInr(couponPricing.subtotal)}</span>
+                <span className="tabular-nums text-slate-200">{formatInr(mrpTotal)}</span>
               </div>
-              <div className="flex justify-between">
-                <span>Coupon {activeCoupon?.code}</span>
-                <span className="tabular-nums text-emerald-300">− {formatInr(couponPricing.discount)}</span>
-              </div>
+              {billDiscount > 0 ? (
+                <div className="flex justify-between">
+                  <span>{activeCoupon ? `Coupon ${activeCoupon.code}` : "Discount"}</span>
+                  <span className="tabular-nums text-emerald-300">− {formatInr(billDiscount)}</span>
+                </div>
+              ) : null}
             </div>
           ) : null}
 
