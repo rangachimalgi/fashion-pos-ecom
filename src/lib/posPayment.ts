@@ -3,11 +3,11 @@ import { formatInr, formatMoney, paymentLabel } from "@/lib/formatOrder";
 import type { AdminOrder, PosPaymentMethod } from "@/types/order";
 
 export function isPosPaymentMethod(value: string): value is PosPaymentMethod {
-  return value === "CASH" || value === "UPI" || value === "SPLIT";
+  return value === "CASH" || value === "UPI" || value === "SPLIT" || value === "CARD";
 }
 
 export function posPaymentFromOrder(method: string | null | undefined): PosPaymentMethod {
-  if (method === "UPI" || method === "SPLIT") return method;
+  if (method === "UPI" || method === "SPLIT" || method === "CARD") return method;
   return "CASH";
 }
 

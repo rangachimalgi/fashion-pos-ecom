@@ -1,16 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Cake, Mail, MessageCircle, RefreshCw, Search } from "lucide-react";
+import { RefreshCw, Search } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import {
   MESSAGE_KIND_LABEL,
+  billPdfWhatsAppText,
   listTemplates,
   messageVars,
-  openWhatsAppMessage,
   renderTemplate,
   saveTemplate,
-  sendEmailMessage,
   toCustomer,
   type CustomerProfile,
   type MessageKind,
@@ -20,18 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
-type Tab = "upcoming" | "customers" | "templates" | "log";
-
-type Occasion = {
-  phone: string;
-  name: string;
-  email: string | null;
-  marketing_opt_in: boolean;
-  kind: "BIRTHDAY" | "ANNIVERSARY";
-  occasion_on: string;
-  days_away: number;
-  sent_this_year: boolean;
-};
+type Tab = "customers" | "templates" | "log";
 
 type LogRow = {
   id: string;
@@ -63,86 +51,8 @@ function prettyDate(iso: string) {
   return new Date(y, m - 1, d).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 }
 
-function whenLabel(days: number) {
-  if (days === 0) return "Today";
-  if (days === 1) return "Tomorrow";
-  return `In ${days} days`;
-}
-
 function errorText(err: unknown, fallback: string) {
   return err instanceof Error ? err.message : fallback;
-}
-
-/** WhatsApp + Email buttons for one customer and message kind. */
-function SendButtons({
-  kind,
-  phone,
-  name,
-  email,
-  optIn,
-  onDone,
-}: {
-  kind: MessageKind;
-  phone: string;
-  name: string;
-  email: string | null;
-  optIn: boolean;
-  onDone: (note: { ok: boolean; text: string }) => void;
-}) {
-  const [busy, setBusy] = useState<"wa" | "email" | null>(null);
-  const blocked = !optIn;
-
-  const whatsapp = async () => {
-    setBusy("wa");
-    try {
-      const coupon = await openWhatsAppMessage(supabase, { kind, phone, name });
-      onDone({ ok: true, text: `WhatsApp opened for ${name || phone}${coupon ? ` · ${coupon.code}` : ""}` });
-    } catch (err) {
-      onDone({ ok: false, text: errorText(err, "Could not open WhatsApp") });
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const mail = async () => {
-    setBusy("email");
-    try {
-      const result = await sendEmailMessage(supabase, { kind, phone, email });
-      onDone({ ok: true, text: `Emailed ${result.to}${result.coupon ? ` · ${result.coupon}` : ""}` });
-    } catch (err) {
-      onDone({ ok: false, text: errorText(err, "Email failed") });
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  return (
-    <div className="flex items-center gap-1" title={blocked ? "Customer hasn't agreed to receive offers" : undefined}>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        disabled={blocked || busy !== null}
-        onClick={whatsapp}
-        className="gap-1 border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-      >
-        <MessageCircle className="size-3.5" />
-        {busy === "wa" ? "…" : "WhatsApp"}
-      </Button>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        disabled={blocked || !email || busy !== null}
-        onClick={mail}
-        title={email ? email : "No email saved"}
-        className="gap-1"
-      >
-        <Mail className="size-3.5" />
-        {busy === "email" ? "…" : "Email"}
-      </Button>
-    </div>
-  );
 }
 
 function TemplateEditor({
@@ -178,7 +88,7 @@ function TemplateEditor({
   });
 
   const save = async () => {
-    if (!draft.whatsapp_body.trim() || !draft.email_subject.trim()) {
+    if (draft.kind !== "BILL" && (!draft.whatsapp_body.trim() || !draft.email_subject.trim())) {
       onSaved({ ok: false, text: "Message and email subject can't be empty." });
       return;
     }
@@ -259,6 +169,12 @@ function TemplateEditor({
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[1fr_18rem]">
       <div className="space-y-5 rounded-xl border border-border bg-white p-5">
+        {draft.kind === "BILL" ? (
+          <p className="text-sm text-muted-foreground">
+            WhatsApp sends a short note with the tax-invoice PDF link. Email attaches the same PDF. The gift coupon
+            below is added when it is turned on.
+          </p>
+        ) : (
         <div>
           <p className="text-sm font-medium">Message</p>
           <textarea
@@ -282,7 +198,9 @@ function TemplateEditor({
             ))}
           </div>
         </div>
+        )}
 
+        {draft.kind === "BILL" ? null : (
         <div>
           <p className="text-sm font-medium">Email subject</p>
           <Input
@@ -291,6 +209,7 @@ function TemplateEditor({
             className="mt-2 h-9"
           />
         </div>
+        )}
 
         <div className="rounded-lg border border-border p-4">
           <div className="flex items-center justify-between gap-3">
@@ -386,12 +305,18 @@ function TemplateEditor({
         <p className="mb-2 text-xs text-muted-foreground">Preview</p>
         <div className="rounded-xl bg-[#e5ddd5] p-3">
           <div className="whitespace-pre-wrap rounded-lg rounded-tl-none bg-white px-3 py-2 text-[13px] leading-snug shadow-sm">
-            {renderTemplate(draft.whatsapp_body, vars)}
+            {draft.kind === "BILL"
+              ? billPdfWhatsAppText({
+                  name: "Priya Sharma",
+                  billNo: SAMPLE_BILL.billNo,
+                  pdfUrl: "https://…/bill.pdf",
+                  coupon: sampleCoupon,
+                })
+              : renderTemplate(draft.whatsapp_body, vars)}
           </div>
         </div>
         <p className="mt-2 text-[11px] text-muted-foreground">
-          Email gets the same message with the coupon in a gold box.
-          {draft.kind === "BILL" ? " In their birthday or anniversary month, that gift coupon is added too." : ""}
+          Email gets the same short note, with the tax invoice attached as a PDF.
         </p>
       </div>
     </div>
@@ -399,14 +324,12 @@ function TemplateEditor({
 }
 
 export default function AdminMessagesPage() {
-  const [tab, setTab] = useState<Tab>("upcoming");
+  const [tab, setTab] = useState<Tab>("customers");
   const [templateKind, setTemplateKind] = useState<MessageKind>("BILL");
-  const [days, setDays] = useState(7);
   const [reloadKey, setReloadKey] = useState(0);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [search, setSearch] = useState("");
 
-  const [occasions, setOccasions] = useState<{ key: string; rows: Occasion[]; error: string | null } | null>(null);
   const [customers, setCustomers] = useState<{ key: number; rows: CustomerProfile[]; error: string | null } | null>(
     null
   );
@@ -414,26 +337,6 @@ export default function AdminMessagesPage() {
     null
   );
   const [log, setLog] = useState<{ key: number; rows: LogRow[]; error: string | null } | null>(null);
-
-  const occasionsKey = `${days}:${reloadKey}`;
-
-  useEffect(() => {
-    if (tab !== "upcoming") return;
-    let cancelled = false;
-    supabase
-      .rpc("upcoming_occasions", { p_days: days })
-      .then(({ data, error }) => {
-        if (cancelled) return;
-        setOccasions({
-          key: occasionsKey,
-          rows: ((data ?? []) as Occasion[]).map((row) => ({ ...row, days_away: Number(row.days_away) })),
-          error: error ? error.message : null,
-        });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [tab, days, occasionsKey]);
 
   useEffect(() => {
     if (tab !== "customers") return;
@@ -491,19 +394,12 @@ export default function AdminMessagesPage() {
   }, [tab, reloadKey]);
 
   const loading =
-    (tab === "upcoming" && occasions?.key !== occasionsKey) ||
     (tab === "customers" && customers?.key !== reloadKey) ||
     (tab === "templates" && templates?.key !== reloadKey) ||
     (tab === "log" && log?.key !== reloadKey);
 
   const loadError =
-    tab === "upcoming"
-      ? occasions?.error
-      : tab === "customers"
-        ? customers?.error
-        : tab === "templates"
-          ? templates?.error
-          : log?.error;
+    tab === "customers" ? customers?.error : tab === "templates" ? templates?.error : log?.error;
 
   const query = search.trim().toLowerCase();
   const shownCustomers = (customers?.rows ?? []).filter(
@@ -514,18 +410,13 @@ export default function AdminMessagesPage() {
       (row.email ?? "").toLowerCase().includes(query)
   );
 
-  const afterSend = (next: { ok: boolean; text: string }) => {
-    setNote(next);
-    if (next.ok) setReloadKey((key) => key + 1);
-  };
-
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 py-6 md:px-6">
       <div>
         <h2 className="text-lg font-semibold tracking-tight">Messages</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Bills, birthday / anniversary wishes and offers on WhatsApp and email. WhatsApp opens a ready-made chat —
-          press Send in WhatsApp. Each wish or bill can carry a one-time coupon for the customer&apos;s next visit.
+          Bills go out as a tax-invoice PDF on WhatsApp and email. The Bill template can still add the 10% next-visit
+          gift. Birthday, anniversary, and offer coupons are turned off.
         </p>
       </div>
 
@@ -533,7 +424,6 @@ export default function AdminMessagesPage() {
         <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5">
           {(
             [
-              ["upcoming", "Birthdays & anniversaries"],
               ["customers", "Customers"],
               ["templates", "Templates"],
               ["log", "Sent"],
@@ -586,67 +476,6 @@ export default function AdminMessagesPage() {
         </p>
       ) : null}
 
-      {tab === "upcoming" ? (
-        <div className="overflow-hidden rounded-xl border border-border bg-white">
-          <div className="flex items-center justify-between border-b border-border px-5 py-3">
-            <p className="text-sm font-medium">Coming up</p>
-            <select
-              value={days}
-              onChange={(event) => setDays(Number(event.target.value))}
-              className="h-8 rounded-lg border border-input bg-transparent px-2 text-xs"
-            >
-              <option value={0}>Today</option>
-              <option value={7}>Next 7 days</option>
-              <option value={30}>Next 30 days</option>
-            </select>
-          </div>
-          {loading ? (
-            <div className="px-5 py-8">
-              <div className="h-4 w-full max-w-md animate-pulse rounded bg-muted" />
-            </div>
-          ) : (occasions?.rows ?? []).length === 0 ? (
-            <div className="flex flex-col items-center gap-2 px-5 py-12 text-center text-sm text-muted-foreground">
-              <Cake className="size-6 stroke-[1.5]" />
-              No birthdays or anniversaries in this period. Add them at the POS (customer → “Add email, birthday…”).
-            </div>
-          ) : (
-            <ul className="divide-y divide-border">
-              {(occasions?.rows ?? []).map((row) => (
-                <li key={`${row.kind}-${row.phone}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium">
-                      {row.name || row.phone}
-                      <span className="ml-2 text-xs font-normal text-muted-foreground">
-                        {row.kind === "BIRTHDAY" ? "🎂 Birthday" : "💐 Anniversary"} · {prettyDate(row.occasion_on)} ·{" "}
-                        {whenLabel(row.days_away)}
-                      </span>
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      +91 {row.phone}
-                      {row.email ? ` · ${row.email}` : ""}
-                      {row.sent_this_year ? (
-                        <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">Sent</span>
-                      ) : null}
-                      {!row.marketing_opt_in ? (
-                        <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5">No consent for offers</span>
-                      ) : null}
-                    </p>
-                  </div>
-                  <SendButtons
-                    kind={row.kind}
-                    phone={row.phone}
-                    name={row.name}
-                    email={row.email}
-                    optIn={row.marketing_opt_in}
-                    onDone={afterSend}
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      ) : null}
-
       {tab === "customers" ? (
         <div className="overflow-hidden rounded-xl border border-border bg-white">
           <div className="flex flex-wrap items-center gap-3 border-b border-border px-5 py-3">
@@ -660,8 +489,7 @@ export default function AdminMessagesPage() {
               />
             </div>
             <p className="text-xs text-muted-foreground">
-              {shownCustomers.length} customers · {shownCustomers.filter((row) => row.marketing_opt_in).length} agreed
-              to offers · send the Offer template
+              {shownCustomers.length} customers
             </p>
           </div>
           {loading ? (
@@ -685,18 +513,6 @@ export default function AdminMessagesPage() {
                       {row.anniversary ? ` · 💐 ${prettyDate(row.anniversary)}` : ""}
                     </p>
                   </div>
-                  {row.marketing_opt_in ? (
-                    <SendButtons
-                      kind="OFFER"
-                      phone={row.phone}
-                      name={row.name}
-                      email={row.email}
-                      optIn
-                      onDone={afterSend}
-                    />
-                  ) : (
-                    <span className="text-xs text-muted-foreground">No consent for offers</span>
-                  )}
                 </li>
               ))}
             </ul>
@@ -707,7 +523,7 @@ export default function AdminMessagesPage() {
       {tab === "templates" ? (
         <div className="space-y-4">
           <div className="flex flex-wrap gap-2">
-            {(templates?.rows ?? []).map((template) => (
+            {(templates?.rows ?? []).filter((template) => template.kind === "BILL").map((template) => (
               <button
                 key={template.kind}
                 type="button"

@@ -39,7 +39,10 @@ function SendBill({ receipt }: { receipt: PosReceipt }) {
         name: receipt.customerName ?? "",
         bill,
       });
-      setNote({ ok: true, text: `WhatsApp opened${coupon ? ` · coupon ${coupon.code}` : ""}. Press Send there.` });
+      setNote({
+        ok: true,
+        text: `WhatsApp opened with the bill PDF link${coupon ? ` · coupon ${coupon.code}` : ""}. Press Send there.`,
+      });
     } catch (err) {
       setNote({ ok: false, text: err instanceof Error ? err.message : "Could not open WhatsApp" });
     } finally {
@@ -57,7 +60,10 @@ function SendBill({ receipt }: { receipt: PosReceipt }) {
         email,
         orderId: bill.orderId,
       });
-      setNote({ ok: true, text: `Emailed to ${result.to}${result.coupon ? ` · coupon ${result.coupon}` : ""}` });
+      setNote({
+        ok: true,
+        text: `Emailed the bill PDF to ${result.to}${result.coupon ? ` · coupon ${result.coupon}` : ""}`,
+      });
     } catch (err) {
       setNote({ ok: false, text: err instanceof Error ? err.message : "Email failed" });
     } finally {
@@ -125,15 +131,62 @@ export function PosReceiptPreview({
     };
   }, []);
 
-  const fitReceiptPage = useCallback(() => {
-    const style = document.querySelector<HTMLStyleElement>("style[data-receipt-print]");
-    const receipt = document.querySelector(".pos-receipt");
-    if (!style || !(receipt instanceof HTMLElement)) return;
-    // 96 CSS px is one inch. A few millimetres past the last line lets the
-    // cutter clear the thank-you line without feeding a blank strip.
-    const px = Math.max(receipt.scrollHeight, receipt.getBoundingClientRect().height);
-    const heightMm = Math.ceil((px * 25.4) / 96) + 10;
-    style.textContent = `@media print { @page { size: 80mm ${heightMm}mm; margin: 0; } }`;
+  const printReceiptDocument = useCallback((receipt: HTMLElement) => {
+    document.querySelectorAll("iframe[data-receipt-print-frame]").forEach((node) => node.remove());
+    const frame = document.createElement("iframe");
+    frame.setAttribute("aria-hidden", "true");
+    frame.setAttribute("data-receipt-print-frame", "true");
+    frame.style.cssText =
+      "position:fixed;right:0;bottom:0;width:80mm;height:120mm;border:0;opacity:0;pointer-events:none;";
+    document.body.appendChild(frame);
+
+    const doc = frame.contentDocument;
+    const win = frame.contentWindow;
+    if (!doc || !win) {
+      frame.remove();
+      window.print();
+      return;
+    }
+
+    const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
+      .map((node) => node.outerHTML)
+      .join("");
+    doc.open();
+    doc.write(`<!DOCTYPE html><html><head><meta charset="utf-8">${styles}<style>
+      @page { size: 80mm auto; margin: 0; }
+      html, body { margin: 0; padding: 0; background: #fff; }
+      .pos-receipt { margin: 0 auto !important; }
+    </style></head><body>${receipt.outerHTML}</body></html>`);
+    doc.close();
+
+    const cleanup = () => {
+      frame.remove();
+    };
+    win.addEventListener("afterprint", cleanup, { once: true });
+
+    const start = () => {
+      win.focus();
+      win.print();
+    };
+
+    const waitForStyles = Promise.all(
+      Array.from(doc.querySelectorAll('link[rel="stylesheet"]')).map(
+        (link) =>
+          new Promise<void>((resolve) => {
+            const sheet = link as HTMLLinkElement;
+            if (sheet.sheet) {
+              resolve();
+              return;
+            }
+            sheet.addEventListener("load", () => resolve(), { once: true });
+            sheet.addEventListener("error", () => resolve(), { once: true });
+          })
+      )
+    );
+    const fonts = doc.fonts?.ready ?? Promise.resolve();
+    void Promise.all([waitForStyles, fonts]).then(() => {
+      requestAnimationFrame(start);
+    });
   }, []);
 
   useEffect(() => {
@@ -155,36 +208,12 @@ export function PosReceiptPreview({
   }, [receipt.terms]);
 
   const printReceipt = useCallback(() => {
-    const previousTitle = document.title;
-    document.title = " ";
-    document.documentElement.classList.add("print-receipt");
-    const badges = Array.from(
-      document.querySelectorAll<HTMLElement>(
-        '#nl-badge-frame, #nl-hud-frame, iframe[title="Powered by Netlify"]'
-      )
-    );
-    const previousBadgeDisplay = badges.map((badge) => badge.style.display);
-    badges.forEach((badge) => {
-      badge.style.setProperty("display", "none", "important");
-    });
-    const restoreBadges = () => {
-      badges.forEach((badge, index) => {
-        badge.style.display = previousBadgeDisplay[index] ?? "";
-      });
-    };
-    window.addEventListener("afterprint", restoreBadges, { once: true });
-    const startPrint = () => {
-      fitReceiptPage();
-      // window.print() can capture the page before the new paper size is applied.
-      requestAnimationFrame(() => {
-        fitReceiptPage();
-        window.print();
-        document.title = previousTitle;
-      });
-    };
-    if (document.fonts?.ready) void document.fonts.ready.then(startPrint);
-    else startPrint();
-  }, [fitReceiptPage]);
+    const receipt = document.querySelector(".pos-receipt");
+    if (!(receipt instanceof HTMLElement)) return;
+    // Print only the bill. The till page and the Netlify badge stay out of the
+    // job, and the roll starts at the letterhead instead of a fixed page length.
+    printReceiptDocument(receipt);
+  }, [printReceiptDocument]);
 
   // Enter / P prints the invoice. Ctrl+P (Cmd+P on a Mac) does the same, so
   // the browser print uses the 80 mm receipt layout. Esc closes the preview.
@@ -241,7 +270,7 @@ export function PosReceiptPreview({
         <p className="no-print mb-2 text-center font-sans text-[11px] text-white/60 print:hidden">
           Enter or Ctrl+P to print
         </p>
-        {posted ? <SendBill receipt={receipt} /> : null}
+        {posted ? <SendBill receipt={{ ...receipt, terms }} /> : null}
         {posted ? null : (
           <p className="no-print mb-2 text-center font-sans text-[11px] text-amber-200/90 print:hidden">
             Preview only — this bill is not posted yet

@@ -8,7 +8,7 @@ import {
 } from "@/lib/shipping";
 
 const ONLINE_PAYMENT_METHODS: PaymentMethod[] = ["CASH", "UPI"];
-const POS_PAYMENT_METHODS: PosPaymentMethod[] = ["CASH", "UPI", "SPLIT"];
+const POS_PAYMENT_METHODS: PosPaymentMethod[] = ["CASH", "UPI", "CARD", "SPLIT"];
 const ORDER_SOURCES: OrderSource[] = ["ONLINE", "POS"];
 
 /** An error with the HTTP status the API layer should answer with. */
@@ -46,7 +46,7 @@ export function toCheckoutError(error: { code?: string; message: string }) {
     error.code === "PGRST202" ||
     (lower.includes("function") && lower.includes("could not find"));
   const hint = missingFn
-    ? "\n\nRun the latest supabase/migrations (through 042) in the Supabase SQL Editor."
+    ? "\n\nRun the latest supabase/migrations (through 048) in the Supabase SQL Editor."
     : "";
   return new CheckoutError(error.message + hint, statusFromDbError(error));
 }
@@ -69,9 +69,13 @@ export async function placeOrder(
 
   if (source === "POS") {
     if (!POS_PAYMENT_METHODS.includes(payment_method)) {
-      throw new CheckoutError("payment_method must be CASH, UPI, or SPLIT");
+      throw new CheckoutError("payment_method must be CASH, UPI, CARD, or SPLIT");
     }
-  } else if (!ONLINE_PAYMENT_METHODS.includes(payment_method as PaymentMethod) || payment_method === "SPLIT") {
+  } else if (
+    !ONLINE_PAYMENT_METHODS.includes(payment_method as PaymentMethod) ||
+    payment_method === "SPLIT" ||
+    payment_method === "CARD"
+  ) {
     throw new CheckoutError("payment_method must be CASH or UPI");
   }
   if (!ORDER_SOURCES.includes(source)) {

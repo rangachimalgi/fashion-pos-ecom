@@ -87,8 +87,9 @@ export function couponDiscount(coupon: AppliedCoupon, subtotal: number) {
 }
 
 /**
- * Same split as public._apply_coupon: every unit price is reduced in proportion,
- * rounded to paise. Returns the unit prices and the bill total.
+ * Same split as public._apply_coupon: every unit price is reduced in proportion
+ * and rounded to a whole rupee. The last single-piece line takes any leftover
+ * rupee so the bill matches the coupon discount.
  */
 export function couponPricedLines(
   lines: { mrp: number; quantity: number }[],
@@ -96,13 +97,19 @@ export function couponPricedLines(
 ) {
   const subtotal = Math.round(lines.reduce((sum, line) => sum + line.mrp * line.quantity, 0) * 100) / 100;
   const discount = couponDiscount(coupon, subtotal);
+  const target = Math.max(0, Math.round(subtotal - discount));
   const units = lines.map((line) =>
-    discount > 0 && subtotal > 0
-      ? Math.round(((line.mrp * (subtotal - discount)) / subtotal) * 100) / 100
-      : line.mrp
+    discount > 0 && subtotal > 0 ? Math.round((line.mrp * target) / subtotal) : Math.round(line.mrp)
   );
-  const total =
-    Math.round(units.reduce((sum, unit, index) => sum + unit * lines[index].quantity, 0) * 100) / 100;
+  let total = units.reduce((sum, unit, index) => sum + unit * lines[index].quantity, 0);
+  if (discount > 0 && lines.length > 0 && total !== target) {
+    const single = [...lines.keys()].reverse().find((index) => lines[index].quantity === 1);
+    const index = single ?? lines.length - 1;
+    const qty = lines[index].quantity;
+    if (qty === 1) units[index] += target - total;
+    else units[index] = Math.round(((units[index] * qty + (target - total)) / qty) * 100) / 100;
+    total = units.reduce((sum, unit, lineIndex) => sum + unit * lines[lineIndex].quantity, 0);
+  }
   return { subtotal, units, total, discount: Math.round((subtotal - total) * 100) / 100 };
 }
 

@@ -25,7 +25,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Cart is empty' }, { status: 400 });
   }
 
-  if (body.payment_method === 'SPLIT') {
+  if (body.payment_method === 'SPLIT' || body.payment_method === 'CARD') {
     return NextResponse.json({ error: 'Online orders are paid by CASH or UPI' }, { status: 400 });
   }
 

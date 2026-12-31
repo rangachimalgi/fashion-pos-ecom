@@ -4,16 +4,12 @@ import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import { AuthError, requireStaff } from "@/lib/serverAuth";
 import { getAdminOrder } from "@/lib/adminOrders";
 import { buildPosReceiptFromOrder } from "@/lib/posReceipt";
+import { DEFAULT_RECEIPT_TERMS, normalizeReceiptTerms } from "@/lib/receiptSettings";
+import { billPdfFileName, buildBillPdf } from "@/lib/billPdf";
 import {
   MESSAGE_KINDS,
-  billFromReceipt,
+  billPdfEmailText,
   emailHtml,
-  getTemplate,
-  messageVars,
-  parseOccasionCoupons,
-  plainForEmail,
-  renderTemplate,
-  withOccasionCoupons,
   toCustomer,
   toIssuedCoupon,
   validateEmail,
@@ -21,9 +17,9 @@ import {
 } from "@/lib/messaging";
 
 /**
- * Sends a bill / birthday / anniversary / offer email through a Gmail account
- * (GMAIL_USER + GMAIL_APP_PASSWORD). Staff may send bills; only admins send
- * the other kinds, and only to customers who agreed to receive offers.
+ * Sends a bill email with the tax-invoice PDF attached, through Gmail
+ * (GMAIL_USER + GMAIL_APP_PASSWORD). Birthday, anniversary, and offer emails
+ * are turned off.
  */
 export async function POST(request: Request) {
   let body: { kind?: string; phone?: string; email?: string | null; orderId?: string | null };
@@ -36,6 +32,9 @@ export async function POST(request: Request) {
   const kind = body.kind as MessageKind;
   if (!MESSAGE_KINDS.includes(kind)) {
     return NextResponse.json({ error: "Unknown message type" }, { status: 400 });
+  }
+  if (kind !== "BILL") {
+    return NextResponse.json({ error: "Only bill emails are sent now." }, { status: 400 });
   }
 
   const gmailUser = process.env.GMAIL_USER?.trim();
@@ -99,50 +98,45 @@ export async function POST(request: Request) {
       );
     }
 
-    let bill = null;
-    if (kind === "BILL") {
-      if (!body.orderId) return NextResponse.json({ error: "Which bill?" }, { status: 400 });
-      const order = await getAdminOrder(admin, body.orderId);
-      if (!order) return NextResponse.json({ error: "Bill not found" }, { status: 404 });
-      bill = billFromReceipt(buildPosReceiptFromOrder(order, order.attended_by ?? ""));
-      if (bill && order.created_at) {
-        bill.dateLabel = new Intl.DateTimeFormat("en-IN", {
-          timeZone: "Asia/Kolkata",
-          day: "2-digit",
-          month: "2-digit",
-          year: "2-digit",
-        }).format(new Date(order.created_at));
-      }
-      name = order.shipping?.customer_name || name;
+    if (!body.orderId) return NextResponse.json({ error: "Which bill?" }, { status: 400 });
+    const order = await getAdminOrder(admin, body.orderId);
+    if (!order) return NextResponse.json({ error: "Bill not found" }, { status: 404 });
+    const receipt = buildPosReceiptFromOrder(order, order.attended_by ?? "");
+    if (order.created_at) {
+      const at = new Date(order.created_at);
+      receipt.dateLabel = new Intl.DateTimeFormat("en-IN", {
+        timeZone: "Asia/Kolkata",
+        day: "2-digit",
+        month: "2-digit",
+        year: "2-digit",
+      }).format(at);
+      receipt.timeLabel = new Intl.DateTimeFormat("en-IN", {
+        timeZone: "Asia/Kolkata",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).format(at);
     }
+    const termsRow = await admin.from("receipt_settings").select("terms").eq("id", true).maybeSingle();
+    receipt.terms = Array.isArray(termsRow.data?.terms)
+      ? normalizeReceiptTerms(termsRow.data.terms.map((line: unknown) => String(line ?? "")))
+      : DEFAULT_RECEIPT_TERMS;
+    if (!receipt.terms.length) receipt.terms = DEFAULT_RECEIPT_TERMS;
+    name = order.shipping?.customer_name || name;
 
-    const template = await getTemplate(admin, kind);
     const issued = await admin.rpc("_issue_customer_coupon", {
-      p_kind: kind,
+      p_kind: "BILL",
       p_phone: phone,
-      p_order_id: body.orderId ?? null,
+      p_order_id: body.orderId,
     });
     if (issued.error) throw new Error(issued.error.message);
     const coupon = toIssuedCoupon(issued.data);
+    couponCode = coupon?.code ?? null;
 
-    // Birthday / anniversary month: the bill email carries that coupon too (if 038 is run).
-    let extras: ReturnType<typeof parseOccasionCoupons> = [];
-    if (kind === "BILL") {
-      const occasion = await admin.rpc("_bill_occasion_coupons", { p_phone: phone });
-      if (!occasion.error) extras = parseOccasionCoupons(occasion.data);
-    }
-    couponCode = [coupon?.code, ...extras.map((extra) => extra.code)].filter(Boolean).join(", ") || null;
-
-    const vars = messageVars({ name, bill, coupon });
-    const subject = renderTemplate(template.email_subject, vars);
-    const text = plainForEmail(withOccasionCoupons(renderTemplate(template.email_body, vars), extras));
-    const boxes = [
-      ...(coupon ? [{ label: kind === "BILL" ? "Next-visit gift" : "Your code", coupon }] : []),
-      ...extras.map((extra) => ({
-        label: extra.occasion === "BIRTHDAY" ? "Birthday gift" : "Anniversary gift",
-        coupon: extra,
-      })),
-    ];
+    const text = billPdfEmailText({ name, billNo: receipt.billNo, coupon });
+    const subject = `Your bill from Eshwari Vastra · ${receipt.billNo}`;
+    const boxes = coupon ? [{ label: "Next-visit gift", coupon }] : [];
+    const pdf = await buildBillPdf(receipt);
 
     const transport = nodemailer.createTransport({
       service: "gmail",
@@ -154,6 +148,13 @@ export async function POST(request: Request) {
       subject,
       text,
       html: emailHtml(text, boxes),
+      attachments: [
+        {
+          filename: billPdfFileName(receipt.billNo),
+          content: Buffer.from(pdf),
+          contentType: "application/pdf",
+        },
+      ],
     });
 
     await log("SENT");

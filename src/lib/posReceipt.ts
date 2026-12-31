@@ -49,6 +49,13 @@ function money(n: number) {
   return Math.round(n * 100) / 100;
 }
 
+function shownDiscountPercent(rate: number, unit: number) {
+  if (!(rate > 0) || !(unit < rate)) return 0;
+  const raw = ((rate - unit) / rate) * 100;
+  const nearest = Math.round(raw);
+  return Math.abs(raw - nearest) < 0.2 ? nearest : money(raw);
+}
+
 export function formatReceiptBillNo(orderId: string, at = new Date()) {
   const serial = orderId.replace(/-/g, "").slice(-4).toUpperCase();
   return `${at.getFullYear()}/1/${serial}`;
@@ -83,11 +90,7 @@ export function buildPosReceipt(
     const value =
       unit != null ? money(unit * item.quantity) : posLineTotal(rate, item.quantity, item.discountPercent ?? 0);
     const discountPercent =
-      unit != null
-        ? rate > 0 && unit < rate
-          ? money(((rate - unit) / rate) * 100)
-          : 0
-        : item.discountPercent ?? 0;
+      unit != null ? shownDiscountPercent(rate, unit) : item.discountPercent ?? 0;
     return {
       sl: index + 1,
       code: item.variant.barcode || item.product.style_code || "—",
@@ -147,8 +150,7 @@ export function buildPosReceiptFromOrder(
     const mrp = Number(item.base_price);
     const rate = Number.isFinite(mrp) && mrp > 0 ? mrp : Number(item.price_at_purchase);
     const unit = Number(item.price_at_purchase);
-    const discountPercent =
-      rate > 0 && unit < rate ? money(((rate - unit) / rate) * 100) : 0;
+    const discountPercent = shownDiscountPercent(rate, unit);
     return {
       sl: index + 1,
       code: item.barcode || item.style_code || "—",

@@ -1287,7 +1287,7 @@ export default function BillingTerminal() {
                   </td>
                   <td className="text-right font-extrabold text-emerald-300">
                     ₹{couponPricing
-                      ? Math.round(couponPricing.units[index] * item.quantity * 100) / 100
+                      ? couponPricing.units[index] * item.quantity
                       : posLineTotal(
                           item.product.base_price,
                           item.quantity,
@@ -1520,40 +1520,28 @@ export default function BillingTerminal() {
             <p className="font-sans text-[10px] font-medium uppercase tracking-[0.16em] text-slate-500">
               Pay with
             </p>
-            <div className="mt-1.5 grid grid-cols-3 gap-1 rounded-lg bg-slate-950/70 p-1">
-              <button
-                type="button"
-                onClick={() => setPaymentMode("CASH")}
-                className={`rounded-md py-2 font-sans text-xs font-semibold transition ${
-                  paymentMode === "CASH"
-                    ? "bg-emerald-500 text-slate-950"
-                    : "text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                Cash
-              </button>
-              <button
-                type="button"
-                onClick={() => setPaymentMode("UPI")}
-                className={`rounded-md py-2 font-sans text-xs font-semibold transition ${
-                  paymentMode === "UPI"
-                    ? "bg-emerald-500 text-slate-950"
-                    : "text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                UPI
-              </button>
-              <button
-                type="button"
-                onClick={() => setPaymentMode("SPLIT")}
-                className={`rounded-md py-2 font-sans text-xs font-semibold transition ${
-                  paymentMode === "SPLIT"
-                    ? "bg-emerald-500 text-slate-950"
-                    : "text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                Split
-              </button>
+            <div className="mt-1.5 grid grid-cols-4 gap-1 rounded-lg bg-slate-950/70 p-1">
+              {(
+                [
+                  ["CASH", "Cash"],
+                  ["UPI", "UPI"],
+                  ["CARD", "Card"],
+                  ["SPLIT", "Split"],
+                ] as const
+              ).map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setPaymentMode(mode)}
+                  className={`rounded-md py-2 font-sans text-xs font-semibold transition ${
+                    paymentMode === mode
+                      ? "bg-emerald-500 text-slate-950"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
             {paymentMode === "SPLIT" && payable > 0 ? (
               <div className="mt-2 space-y-1.5 rounded-lg border border-slate-700/80 bg-slate-900/50 p-2.5">

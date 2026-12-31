@@ -44,6 +44,7 @@ export function paymentLabel(
   if (method === "CASH" && source === "ONLINE") return "Cash on delivery";
   if (method === "CASH") return "Cash";
   if (method === "UPI") return "UPI";
+  if (method === "CARD") return "Card";
   if (method === "SPLIT") return "Cash + UPI";
   return String(method);
 }

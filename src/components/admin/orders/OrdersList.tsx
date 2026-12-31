@@ -298,6 +298,7 @@ export function OrdersList({
             { value: "all", label: "Any payment" },
             { value: "CASH", label: "Cash" },
             { value: "UPI", label: "UPI" },
+            { value: "CARD", label: "Card" },
             { value: "SPLIT", label: "Split" },
           ]}
         />

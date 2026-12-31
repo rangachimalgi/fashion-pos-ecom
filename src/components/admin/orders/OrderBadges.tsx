@@ -1,4 +1,4 @@
-import { Banknote, Smartphone, Wallet } from "lucide-react";
+import { Banknote, CreditCard, Smartphone, Wallet } from "lucide-react";
 import { paymentLabel, sourceLabel } from "@/lib/formatOrder";
 import type { AdminOrder } from "@/types/order";
 import { cn } from "@/lib/utils";
@@ -30,7 +30,8 @@ export function PaymentTag({
   upiAmount?: number | null;
   className?: string;
 }) {
-  const Icon = method === "UPI" ? Smartphone : method === "SPLIT" ? Wallet : Banknote;
+  const Icon =
+    method === "UPI" ? Smartphone : method === "CARD" ? CreditCard : method === "SPLIT" ? Wallet : Banknote;
   const label =
     method === "SPLIT" && (Number(cashAmount) > 0 || Number(upiAmount) > 0)
       ? `Cash ₹${Number(cashAmount ?? 0).toLocaleString("en-IN")} + UPI ₹${Number(upiAmount ?? 0).toLocaleString("en-IN")}`

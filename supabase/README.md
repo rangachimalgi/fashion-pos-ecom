@@ -56,6 +56,8 @@ Never change schema only in the dashboard without a matching file here.
 | `044_admin_exchange_no_window.sql` | Admin POS login can exchange a bill with no day limit. Staff and managers still use the 2-day window | Run after 042 |
 | `045_legacy_sales_returns.sql` | Old sales import keeps A1/A2 codes and sales returns, and re-importing the same file rewrites bills already brought in | Run after 040, with the matching app deploy |
 | `046_legacy_purchases.sql` | Import the old software's purchase report. The Purchases report shows those rows. Stock is not changed | Run after 019 |
+| `047_bill_pdf_and_offers_off.sql` | Birthday, anniversary, and offer coupons stop. Already-issued ones of those kinds are switched off. The bill 10% next-visit gift stays | Run after 038, with the matching app deploy |
+| `048_round_prices_and_card.sql` | POS and coupon selling prices round to whole rupees. POS bills can be paid by card. Online checkout stays Cash or UPI | Run after 042 and 047, with the matching app deploy |
 ## Security model (after 013)
 
 - Catalog tables: public read, staff-only write (`is_staff()` = row in `profiles`).

@@ -160,11 +160,9 @@ function escapeHtml(text: string) {
 
 export type OccasionCoupon = IssuedCoupon & { occasion: "BIRTHDAY" | "ANNIVERSARY" };
 
-/** Coupons to add to a bill message in the customer's birthday / anniversary month. */
-export async function billOccasionCoupons(supabase: SupabaseClient, phone: string): Promise<OccasionCoupon[]> {
-  const { data, error } = await supabase.rpc("bill_occasion_coupons", { p_phone: phone });
-  if (error) return [];
-  return parseOccasionCoupons(data);
+/** Occasion gifts are off. Bill messages carry only the next-visit coupon. */
+export async function billOccasionCoupons(): Promise<OccasionCoupon[]> {
+  return [];
 }
 
 export function parseOccasionCoupons(data: unknown): OccasionCoupon[] {
@@ -300,6 +298,7 @@ export async function issueCustomerCoupon(
   phone: string,
   orderId?: string | null
 ) {
+  if (kind !== "BILL") throw new Error("Only the bill gift coupon is issued now.");
   const { data, error } = await supabase.rpc("issue_customer_coupon", {
     p_kind: kind,
     p_phone: phone,
@@ -336,33 +335,90 @@ export async function logMessage(
   });
 }
 
+export function billPdfWhatsAppText(input: {
+  name: string;
+  billNo: string;
+  pdfUrl: string;
+  coupon?: IssuedCoupon | null;
+}) {
+  const lines = [
+    `Hi ${firstName(input.name)}, thank you for shopping at ${SHOP_NAME}.`,
+    "",
+    `Bill ${input.billNo}`,
+    `Tax invoice PDF: ${input.pdfUrl}`,
+  ];
+  if (input.coupon) {
+    const until = input.coupon.ends_on ? ` Valid till ${prettyDate(input.coupon.ends_on)}.` : "";
+    lines.push("", `Next-visit gift: use code *${input.coupon.code}* for ${describeCoupon(input.coupon)}.${until}`);
+  }
+  lines.push("", "See you again soon!");
+  return lines.join("\n");
+}
+
+export function billPdfEmailText(input: {
+  name: string;
+  billNo: string;
+  coupon?: IssuedCoupon | null;
+}) {
+  const lines = [
+    `Hi ${firstName(input.name)},`,
+    "",
+    `Thank you for shopping at ${SHOP_NAME}.`,
+    `Your tax invoice for bill ${input.billNo} is attached as a PDF.`,
+  ];
+  if (input.coupon) {
+    const until = input.coupon.ends_on ? ` Valid till ${prettyDate(input.coupon.ends_on)}.` : "";
+    lines.push("", `Next-visit gift: use code ${input.coupon.code} for ${describeCoupon(input.coupon)}.${until}`);
+  }
+  lines.push("", "See you again soon!");
+  return lines.join("\n");
+}
+
+async function publishBillPdf(supabase: SupabaseClient, orderId: string) {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Your session has ended. Please sign in again.");
+  const response = await fetch("/api/messages/bill-pdf", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ orderId }),
+  });
+  const json = (await response.json().catch(() => ({}))) as { error?: string; url?: string; billNo?: string };
+  if (!response.ok || !json.url) throw new Error(json.error ?? "Could not make the bill PDF");
+  return json.url;
+}
+
 /**
- * Builds the WhatsApp text (issuing the coupon first), opens the chat and logs it.
- * Opens the tab synchronously so the browser doesn't block it as a popup.
+ * Opens WhatsApp with a short bill message and the tax-invoice PDF link.
+ * Birthday, anniversary, and offer messages are turned off.
  */
 export async function openWhatsAppMessage(
   supabase: SupabaseClient,
   input: { kind: MessageKind; phone: string; name: string; bill?: BillSummary | null }
 ) {
+  if (input.kind !== "BILL" || !input.bill?.orderId) {
+    throw new Error("Only the bill PDF can be sent now.");
+  }
   const popup = window.open("about:blank", "_blank");
   try {
-    const template = await getTemplate(supabase, input.kind);
-    const coupon = await issueCustomerCoupon(supabase, input.kind, input.phone, input.bill?.orderId);
-    const extras = input.kind === "BILL" ? await billOccasionCoupons(supabase, input.phone) : [];
-    const text = withOccasionCoupons(
-      renderTemplate(template.whatsapp_body, messageVars({ name: input.name, bill: input.bill, coupon })),
-      extras
-    );
+    const coupon = await issueCustomerCoupon(supabase, "BILL", input.phone, input.bill.orderId);
+    const pdfUrl = await publishBillPdf(supabase, input.bill.orderId);
+    const text = billPdfWhatsAppText({
+      name: input.name,
+      billNo: input.bill.billNo,
+      pdfUrl,
+      coupon,
+    });
     const url = whatsappUrl(input.phone, text);
     if (popup) popup.location.href = url;
     else window.location.href = url;
     await logMessage(supabase, {
-      kind: input.kind,
+      kind: "BILL",
       channel: "WHATSAPP",
       phone: input.phone,
       name: input.name,
-      orderId: input.bill?.orderId,
-      couponCode: [coupon?.code, ...extras.map((extra) => extra.code)].filter(Boolean).join(", ") || null,
+      orderId: input.bill.orderId,
+      couponCode: coupon?.code ?? null,
       status: "OPENED",
     });
     return coupon;

@@ -21,12 +21,13 @@ function currentMonthValue() {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 }
 
-type PayFilter = "ALL" | "CASH" | "UPI" | "SPLIT";
+type PayFilter = "ALL" | "CASH" | "UPI" | "CARD" | "SPLIT";
 
 const PAY_FILTERS: Array<{ id: PayFilter; label: string }> = [
   { id: "ALL", label: "ALL" },
   { id: "CASH", label: "CASH" },
   { id: "UPI", label: "UPI" },
+  { id: "CARD", label: "CARD" },
   { id: "SPLIT", label: "SPLIT" },
 ];
 

@@ -4,13 +4,18 @@ export function clampDiscountPercent(value: number) {
   return value;
 }
 
+/** POS selling prices are whole rupees. 459 with 10% off is 413, not 413.10. */
+export function roundRupee(amount: number) {
+  return Math.round(Number(amount) || 0);
+}
+
 export function discountedUnitPrice(mrp: number, discountPercent = 0) {
   const pct = clampDiscountPercent(discountPercent);
-  return Math.round(mrp * (1 - pct / 100) * 100) / 100;
+  return roundRupee(mrp * (1 - pct / 100));
 }
 
 export function posLineTotal(mrp: number, quantity: number, discountPercent = 0) {
-  return Math.round(discountedUnitPrice(mrp, discountPercent) * quantity * 100) / 100;
+  return discountedUnitPrice(mrp, discountPercent) * quantity;
 }
 
 /**
@@ -22,7 +27,7 @@ export const MIN_MARGIN_PERCENT = 5;
 /** Lowest unit price allowed for a discounted line, or null when cost is unknown. */
 export function minUnitPrice(cost: number | null | undefined) {
   if (cost == null || !Number.isFinite(Number(cost))) return null;
-  return Math.round(Number(cost) * (1 + MIN_MARGIN_PERCENT / 100) * 100) / 100;
+  return roundRupee(Number(cost) * (1 + MIN_MARGIN_PERCENT / 100));
 }
 
 /**

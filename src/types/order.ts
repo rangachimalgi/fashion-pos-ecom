@@ -1,6 +1,6 @@
 export type PaymentMethod = 'CASH' | 'UPI';
-/** POS bills may also be paid partly in cash and partly by UPI. */
-export type PosPaymentMethod = PaymentMethod | 'SPLIT';
+/** POS bills may also be paid by card, or partly in cash and partly by UPI. */
+export type PosPaymentMethod = PaymentMethod | 'SPLIT' | 'CARD';
 export type OrderSource = 'ONLINE' | 'POS';
 
 export interface CheckoutItemInput {
