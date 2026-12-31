@@ -152,6 +152,14 @@
     display: none !important;
   }
 
+  /* Netlify injects this badge on the free plan. It sits on the page and
+     prints under the thank-you line unless the frame is taken out. */
+  #nl-badge-frame,
+  #nl-hud-frame,
+  iframe[title="Powered by Netlify"] {
+    display: none !important;
+  }
+
   /* Thermal heads print hairline type faintly, and black weight turns muddy.
      Body stays a clean medium sans. The brand lines keep their own serif. */
   .pos-receipt {
@@ -166,7 +174,7 @@
   .pos-receipt .receipt-thanks {
     font-family: "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif !important;
     font-weight: 600 !important;
-    letter-spacing: 0.14em;
+    letter-spacing: 0.22em;
   }
 
   .pos-receipt .receipt-thanks {
@@ -197,7 +205,10 @@
      they are removed from the layout, and the roll then feeds a blank strip. */
   html.print-receipt .pos-screen > *:not(.receipt-print-shell),
   html.print-receipt .receipt-print-shell .no-print,
-  html.print-receipt .receipt-print-shell .print\:hidden {
+  html.print-receipt .receipt-print-shell .print\:hidden,
+  html.print-receipt body > iframe,
+  html.print-receipt #nl-badge-frame,
+  html.print-receipt #nl-hud-frame {
     display: none !important;
   }
 
@@ -218,8 +229,9 @@
     height: auto !important;
     min-height: 0 !important;
     overflow: visible !important;
-    padding-top: 3.5mm !important;
-    padding-bottom: 5mm !important;
+    margin-top: 0 !important;
+    padding-top: 0.8mm !important;
+    padding-bottom: 4mm !important;
   }
 
   /* Hang tags: driver paper "USER" = 101.6 x 152.4 mm portrait. Sticker rows (2 stickers of

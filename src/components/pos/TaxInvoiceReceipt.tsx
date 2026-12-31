@@ -24,32 +24,33 @@ function Caption({ children, className = "" }: { children: React.ReactNode; clas
 export function TaxInvoiceReceipt({ receipt }: { receipt: PosReceipt }) {
   return (
     <div
-      className={`pos-receipt relative mx-auto w-[72mm] overflow-visible bg-white px-[3.5mm] pt-[3.5mm] pb-[5mm] ${SANS} text-[11px] font-medium leading-[1.3] text-black`}
+      className={`pos-receipt relative mx-auto w-[72mm] overflow-visible bg-white px-[3.5mm] pt-[0.8mm] pb-[4mm] ${SANS} text-[11px] font-medium leading-[1.3] text-black`}
     >
       {/* ---------- Letterhead ---------- */}
       <header className="text-center">
-        <p className="text-[9px] font-semibold tracking-[0.22em] uppercase">{STORE_RECEIPT.name}</p>
-        <p className={`receipt-brand mt-1 ${SERIF} text-[26px] font-semibold leading-none tracking-[0.16em]`}>
+        <p className="text-[8.5px] font-semibold tracking-[0.28em] uppercase">{STORE_RECEIPT.name}</p>
+        <p className={`receipt-brand mt-0.5 ${SERIF} text-[28px] font-semibold leading-none tracking-[0.22em] uppercase`}>
           {STORE_RECEIPT.nameLine2}
         </p>
-        <div className="mx-auto mt-2 flex items-center gap-1.5">
+        <div className="mx-auto mt-1.5 flex items-center gap-1.5">
           <span className="h-px flex-1 bg-black" />
-          <span className="size-0.75 rotate-45 bg-black" />
+          <span className="size-[3px] rotate-45 bg-black" />
           <span className="h-px flex-1 bg-black" />
         </div>
-        <p className="mt-1.5 text-[9.5px] leading-[1.35]">
+        <div className="mx-auto mt-[1.5px] h-px w-[42%] bg-black" />
+        <p className="mt-1.5 text-[9px] leading-[1.35] tracking-[0.04em]">
           {STORE_RECEIPT.addressLines.map((line) => (
             <span key={line} className="block">
               {line}
             </span>
           ))}
         </p>
-        <p className="mt-1 text-[9.5px] tracking-[0.02em]">
+        <p className="mt-1 text-[9px] tracking-[0.03em]">
           GSTIN {STORE_RECEIPT.gstin}
           <span className="mx-1">·</span>
           Ph {STORE_RECEIPT.phone}
         </p>
-        <p className="mt-2 inline-block border border-black px-3 py-0.5 text-[9px] font-semibold tracking-[0.16em] uppercase">
+        <p className="mt-2 inline-block border border-black px-3 py-[3px] text-[8.5px] font-semibold tracking-[0.2em] uppercase">
           Tax Invoice
         </p>
       </header>

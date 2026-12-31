@@ -132,8 +132,6 @@ export function PosReceiptPreview({
     // 96 CSS px is one inch. A few millimetres past the last line lets the
     // cutter clear the thank-you line without feeding a blank strip.
     const px = Math.max(receipt.scrollHeight, receipt.getBoundingClientRect().height);
-    // Print can run a little taller than the on-screen bill. Leave room for the
-    // thank-you line and the cutter, without feeding a blank strip.
     const heightMm = Math.ceil((px * 25.4) / 96) + 10;
     style.textContent = `@media print { @page { size: 80mm ${heightMm}mm; margin: 0; } }`;
   }, []);
@@ -160,6 +158,21 @@ export function PosReceiptPreview({
     const previousTitle = document.title;
     document.title = " ";
     document.documentElement.classList.add("print-receipt");
+    const badges = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        '#nl-badge-frame, #nl-hud-frame, iframe[title="Powered by Netlify"]'
+      )
+    );
+    const previousBadgeDisplay = badges.map((badge) => badge.style.display);
+    badges.forEach((badge) => {
+      badge.style.setProperty("display", "none", "important");
+    });
+    const restoreBadges = () => {
+      badges.forEach((badge, index) => {
+        badge.style.display = previousBadgeDisplay[index] ?? "";
+      });
+    };
+    window.addEventListener("afterprint", restoreBadges, { once: true });
     const startPrint = () => {
       fitReceiptPage();
       // window.print() can capture the page before the new paper size is applied.
