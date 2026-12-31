@@ -111,8 +111,7 @@ export function PosReceiptPreview({
   useEffect(() => {
     const style = document.createElement("style");
     style.setAttribute("data-receipt-print", "true");
-    style.textContent =
-      "@media print { @page { size: 80mm auto; margin: 0; } }";
+    style.textContent = "@media print { @page { size: 80mm auto; margin: 0; } }";
     document.head.appendChild(style);
 
     const done = () => {
@@ -124,6 +123,16 @@ export function PosReceiptPreview({
       window.removeEventListener("afterprint", done);
       done();
     };
+  }, []);
+
+  const fitReceiptPage = useCallback(() => {
+    const style = document.querySelector<HTMLStyleElement>("style[data-receipt-print]");
+    const receipt = document.querySelector(".pos-receipt");
+    if (!style || !(receipt instanceof HTMLElement)) return;
+    // 96 CSS px is one inch. A few millimetres past the last line lets the
+    // cutter clear the thank-you line without feeding a blank strip.
+    const heightMm = Math.ceil((receipt.getBoundingClientRect().height * 25.4) / 96) + 4;
+    style.textContent = `@media print { @page { size: 80mm ${heightMm}mm; margin: 0; } }`;
   }, []);
 
   useEffect(() => {
@@ -148,9 +157,13 @@ export function PosReceiptPreview({
     const previousTitle = document.title;
     document.title = " ";
     document.documentElement.classList.add("print-receipt");
-    window.print();
-    document.title = previousTitle;
-  }, []);
+    fitReceiptPage();
+    // window.print() can capture the page before the new paper size is applied.
+    requestAnimationFrame(() => {
+      window.print();
+      document.title = previousTitle;
+    });
+  }, [fitReceiptPage]);
 
   // Enter / P prints the invoice. Ctrl+P (Cmd+P on a Mac) does the same, so
   // the browser print uses the 80 mm receipt layout. Esc closes the preview.
@@ -184,8 +197,8 @@ export function PosReceiptPreview({
   }, [onClose, printReceipt]);
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-neutral-950/80 p-6 backdrop-blur-sm print:static print:inset-auto print:overflow-visible print:bg-white print:p-0 print:backdrop-blur-none">
-      <div className="mx-auto flex w-[72mm] flex-col items-stretch print:w-[72mm] print:min-h-0">
+    <div className="receipt-print-shell fixed inset-0 z-50 overflow-y-auto bg-neutral-950/80 p-6 backdrop-blur-sm print:static print:inset-auto print:h-auto print:min-h-0 print:overflow-visible print:bg-white print:p-0 print:backdrop-blur-none">
+      <div className="mx-auto flex w-[72mm] flex-col items-stretch print:h-auto print:w-[72mm] print:min-h-0">
         <div className="no-print mb-3 flex gap-2 print:hidden">
           <button
             type="button"

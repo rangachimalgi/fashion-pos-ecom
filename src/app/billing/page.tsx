@@ -837,7 +837,7 @@ export default function BillingTerminal() {
   });
 
   return (
-    <div className="flex h-screen bg-slate-900 text-white font-mono p-6 gap-6 print:block print:h-auto print:bg-white print:p-0">
+    <div className="pos-screen flex h-screen bg-slate-900 text-white font-mono p-6 gap-6 print:block print:h-auto print:min-h-0 print:bg-white print:p-0">
       
       {/* LEFT WINDOW: CURRENT ACTIVE BILLING TRANSACTION */}
       <div className="flex flex-1 flex-col rounded-xl border border-slate-700 bg-slate-800 p-6 print:hidden">
