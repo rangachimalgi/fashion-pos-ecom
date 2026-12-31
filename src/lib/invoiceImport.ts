@@ -334,7 +334,9 @@ function parseMrp(value: string) {
 }
 
 function looksScientific(value: string) {
-  return /e[+-]?\d+/i.test(value);
+  // Excel turns long numeric EANs into 8.90123E+12. Shop codes such as HOGE00067
+  // also contain E and digits, and those must stay importable.
+  return /^[+-]?\d+(?:\.\d+)?e[+-]?\d+$/i.test(value.trim());
 }
 
 export function guessCategory(
