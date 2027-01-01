@@ -19,19 +19,19 @@ export default function RootLayout() {
   return (
     <CatalogProvider>
       <StatusBar style="dark" />
-      <View style={{ flex: 1, backgroundColor: colors.surface, alignItems: "center" }}>
+      <View style={{ flex: 1, backgroundColor: colors.canvas, alignItems: "center" }}>
         <View
           style={{
             flex: 1,
             width: "100%",
             maxWidth: Platform.OS === "web" ? WEB_PHONE_WIDTH : undefined,
-            backgroundColor: colors.background,
+            backgroundColor: colors.canvas,
           }}
         >
           <Stack
             screenOptions={{
               headerShown: false,
-              contentStyle: { backgroundColor: colors.background },
+              contentStyle: { backgroundColor: colors.canvas },
             }}
           >
             <Stack.Screen name="(tabs)" />

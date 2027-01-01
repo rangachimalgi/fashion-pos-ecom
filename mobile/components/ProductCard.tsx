@@ -2,20 +2,25 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { colors } from "@/constants/theme";
-import { productTypeLabel } from "@/constants/categories";
+import { colors, radius } from "@/constants/theme";
+import { formatPrice } from "@/lib/money";
 import { getProductPrimaryImage, resolveImageSource } from "@/lib/productImages";
 import { useWishlistStore } from "@/store/useWishlistStore";
 import type { Product } from "@/types/product";
 
-export function ProductCard({ product }: { product: Product }) {
+export function ProductCard({
+  product,
+  showAdd = false,
+}: {
+  product: Product;
+  showAdd?: boolean;
+}) {
   const router = useRouter();
   const saved = useWishlistStore((state) =>
     state.items.some((item) => item.id === product.id)
   );
   const toggle = useWishlistStore((state) => state.toggle);
   const image = getProductPrimaryImage(product);
-  const typeLabel = productTypeLabel(product);
 
   return (
     <Pressable
@@ -34,11 +39,6 @@ export function ProductCard({ product }: { product: Product }) {
             <Text style={styles.placeholderText}>No photo yet</Text>
           </View>
         )}
-        {typeLabel ? (
-          <View style={styles.fitBadge}>
-            <Text style={styles.fitBadgeText}>{typeLabel}</Text>
-          </View>
-        ) : null}
         <Pressable
           onPress={() => toggle(product)}
           hitSlop={8}
@@ -47,20 +47,28 @@ export function ProductCard({ product }: { product: Product }) {
         >
           <Ionicons
             name={saved ? "heart" : "heart-outline"}
-            size={18}
-            color={saved ? colors.rose : colors.text}
+            size={16}
+            color={saved ? colors.accent : colors.textMuted}
           />
         </Pressable>
+        {showAdd ? (
+          <Pressable
+            onPress={() => router.push(`/product/${product.id}`)}
+            hitSlop={8}
+            style={styles.add}
+            accessibilityLabel="View sizes and add to bag"
+          >
+            <Ionicons name="add" size={18} color={colors.accent} />
+          </Pressable>
+        ) : null}
       </View>
-      <Text style={styles.name} numberOfLines={2}>
+      <Text style={styles.brand} numberOfLines={1}>
+        {product.brand}
+      </Text>
+      <Text style={styles.name} numberOfLines={1}>
         {product.name}
       </Text>
-      <Text style={styles.meta} numberOfLines={1}>
-        {product.brand}
-        {typeLabel ? ` ${typeLabel}` : ""}
-      </Text>
-      <Text style={styles.price}>₹{product.base_price}</Text>
-      <Text style={styles.tax}>Price incl. of all taxes</Text>
+      <Text style={styles.price}>{formatPrice(product.base_price)}</Text>
     </Pressable>
   );
 }
@@ -72,6 +80,7 @@ const styles = StyleSheet.create({
   imageWrap: {
     aspectRatio: 3 / 4,
     overflow: "hidden",
+    borderRadius: radius.md,
     backgroundColor: colors.surface,
   },
   image: {
@@ -90,51 +99,45 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     textAlign: "center",
   },
-  fitBadge: {
+  heart: {
     position: "absolute",
     top: 8,
-    left: 8,
+    right: 8,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     backgroundColor: "rgba(255,255,255,0.92)",
-    paddingHorizontal: 6,
-    paddingVertical: 3,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  fitBadgeText: {
-    fontSize: 8,
-    fontWeight: "800",
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
-    color: colors.text,
-  },
-  heart: {
+  add: {
     position: "absolute",
     right: 8,
     bottom: 8,
     width: 28,
     height: 28,
+    borderRadius: 8,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.accentSoft,
     alignItems: "center",
     justifyContent: "center",
   },
-  name: {
+  brand: {
     marginTop: 8,
     fontSize: 13,
-    fontWeight: "700",
+    fontWeight: "800",
     color: colors.text,
-    lineHeight: 17,
   },
-  meta: {
+  name: {
     marginTop: 2,
     fontSize: 12,
     color: colors.textMuted,
   },
   price: {
     marginTop: 4,
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: "800",
     color: colors.text,
-  },
-  tax: {
-    marginTop: 1,
-    fontSize: 10,
-    color: colors.textSubtle,
   },
 });

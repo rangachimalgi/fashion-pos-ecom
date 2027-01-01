@@ -3,6 +3,7 @@ import {
   getCategoriesForDepartment,
   type CategoryMeta,
   type StoreDepartment,
+  type StoreScope,
 } from "@/constants/categories";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import type { CompleteProduct, ProductVariant } from "@/types/product";
@@ -44,6 +45,25 @@ export function categoriesForDepartment(
     return [...getCategoriesForDepartment(department)];
   }
   return rows.filter((row) => row.department === department).map(rowToCategoryMeta);
+}
+
+export function categoriesForScope(
+  scope: StoreScope,
+  rows: StoreCategoryRow[] | null
+): CategoryMeta[] {
+  if (scope !== "All") return categoriesForDepartment(scope, rows);
+
+  const seen = new Set<string>();
+  const list: CategoryMeta[] = [];
+  for (const department of ["Men", "Women", "Kids"] as const) {
+    for (const category of categoriesForDepartment(department, rows)) {
+      const key = category.label.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      list.push(category);
+    }
+  }
+  return list;
 }
 
 function catalogError(error: unknown, fallback: string) {

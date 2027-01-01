@@ -14,6 +14,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { StoreHeader } from "@/components/StoreHeader";
 import { colors, radius } from "@/constants/theme";
 import { fetchProduct } from "@/lib/catalog";
+import { formatPrice } from "@/lib/money";
 import { useMeasuredWidth } from "@/lib/layout";
 import { getProductImages, resolveImageSource } from "@/lib/productImages";
 import { useCartStore } from "@/store/useCartStore";
@@ -84,7 +85,7 @@ export default function ProductScreen() {
       <SafeAreaView style={styles.safe} edges={["top"]}>
         <StoreHeader showBack title="Product" />
         <View style={styles.center}>
-          <ActivityIndicator color={colors.brand} />
+          <ActivityIndicator color={colors.accent} />
         </View>
       </SafeAreaView>
     );
@@ -124,7 +125,7 @@ export default function ProductScreen() {
         <View style={styles.body}>
           <Text style={styles.brand}>{product.brand}</Text>
           <Text style={styles.name}>{product.name}</Text>
-          <Text style={styles.price}>₹{product.base_price}</Text>
+          <Text style={styles.price}>{formatPrice(product.base_price)}</Text>
           <Text style={styles.tax}>Inclusive of all taxes</Text>
 
           {colorsForProduct.length > 0 ? (
@@ -248,10 +249,10 @@ export default function ProductScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
+  safe: { flex: 1, backgroundColor: colors.white },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10 },
   missing: { color: colors.rose, fontWeight: "700" },
-  link: { color: colors.brand, fontWeight: "700" },
+  link: { color: colors.accent, fontWeight: "700" },
   content: { paddingBottom: 40 },
   hero: {
     height: 460,
@@ -302,7 +303,7 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 52,
     borderRadius: radius.md,
-    backgroundColor: colors.brand,
+    backgroundColor: colors.accent,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",

@@ -14,6 +14,7 @@ export function CategoryChips({
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
+      style={styles.scroller}
       contentContainerStyle={styles.row}
     >
       {items.map((item) => {
@@ -33,13 +34,19 @@ export function CategoryChips({
 }
 
 const styles = StyleSheet.create({
+  scroller: {
+    flexGrow: 0,
+    flexShrink: 0,
+    height: 52,
+  },
   row: {
     paddingHorizontal: 12,
-    paddingVertical: 12,
+    paddingVertical: 10,
     gap: 8,
+    alignItems: "center",
   },
   chip: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 999,
     borderWidth: 1,
@@ -47,8 +54,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
   },
   chipActive: {
-    backgroundColor: colors.chip,
-    borderColor: colors.chip,
+    backgroundColor: colors.accentSoft,
+    borderColor: colors.accent,
   },
   label: {
     fontSize: 13,
@@ -56,6 +63,6 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   labelActive: {
-    color: colors.white,
+    color: colors.accent,
   },
 });

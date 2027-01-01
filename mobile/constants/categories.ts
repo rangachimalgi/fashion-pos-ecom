@@ -1,6 +1,9 @@
 export const STORE_DEPARTMENTS = ["Men", "Women", "Kids"] as const;
 export type StoreDepartment = (typeof STORE_DEPARTMENTS)[number];
 
+export const STORE_SCOPES = ["All", "Men", "Women", "Kids"] as const;
+export type StoreScope = (typeof STORE_SCOPES)[number];
+
 export type CategoryMeta = {
   id: string;
   label: string;
@@ -121,7 +124,7 @@ export function getCategoriesForDepartment(
   return DEPARTMENT_CATEGORIES[department];
 }
 
-export function departmentToSlug(department: StoreDepartment): string {
+export function departmentToSlug(department: StoreDepartment | StoreScope): string {
   return department.toLowerCase();
 }
 
@@ -134,14 +137,21 @@ export function parseDepartmentSlug(slug: string): StoreDepartment | null {
   return match ?? null;
 }
 
+export function parseScopeSlug(slug: string): StoreScope | null {
+  const match = STORE_SCOPES.find((d) => d.toLowerCase() === slug.toLowerCase());
+  return match ?? null;
+}
+
 function isDepartment(value: string): value is StoreDepartment {
   return (STORE_DEPARTMENTS as readonly string[]).includes(value);
 }
 
 export function productMatchesDepartment(
   product: { department?: string | null; category?: string | null },
-  department: StoreDepartment
+  department: StoreDepartment | StoreScope
 ): boolean {
+  if (department === "All") return true;
+
   const dept = product.department?.trim();
   if (dept) return dept === department;
 

@@ -9,7 +9,7 @@ export default function Root({ children }: { children: ReactNode }) {
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
         <ScrollViewStyleReset />
-        <style dangerouslySetInnerHTML={{ __html: `body { background-color: #fff; }` }} />
+        <style dangerouslySetInnerHTML={{ __html: `body { background-color: #E7EEF5; }` }} />
       </head>
       <body>{children}</body>
     </html>

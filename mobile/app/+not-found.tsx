@@ -35,7 +35,7 @@ const styles = StyleSheet.create({
   },
   linkText: {
     fontSize: 14,
-    color: colors.brand,
+    color: colors.accent,
     fontWeight: "700",
   },
 });

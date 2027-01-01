@@ -1,7 +1,6 @@
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { Image } from "expo-image";
 import {
   STORE_DEPARTMENTS,
   categoryToSlug,
@@ -33,11 +32,10 @@ export function ShopMenu({
       <View style={styles.overlay}>
         <View style={styles.panel}>
           <View style={styles.panelHead}>
-            <Image
-              source={require("../assets/brand/logo-header.jpg")}
-              style={styles.logo}
-              contentFit="contain"
-            />
+            <View>
+              <Text style={styles.kicker}>House of</Text>
+              <Text style={styles.brand}>Eshwari Vastra</Text>
+            </View>
             <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Close menu">
               <Ionicons name="close" size={22} color={colors.text} />
             </Pressable>
@@ -108,7 +106,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
   },
-  logo: { width: 92, height: 52 },
+  kicker: {
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 1.4,
+    textTransform: "uppercase",
+    color: colors.brand,
+  },
+  brand: { fontSize: 16, fontWeight: "800", color: colors.text },
   body: { paddingBottom: 32 },
   group: {
     paddingHorizontal: 16,
@@ -122,7 +127,7 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     letterSpacing: 1.4,
     textTransform: "uppercase",
-    color: colors.brand,
+    color: colors.accent,
     marginBottom: 8,
   },
   row: {

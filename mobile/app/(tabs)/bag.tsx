@@ -9,9 +9,10 @@ import {
 } from "react-native";
 import { Image } from "expo-image";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { StoreHeader } from "@/components/StoreHeader";
+import { PageHeader } from "@/components/PageHeader";
 import { colors, radius } from "@/constants/theme";
 import { submitOnlineOrder } from "@/lib/checkout";
+import { formatPrice } from "@/lib/money";
 import { getProductPrimaryImage, resolveImageSource } from "@/lib/productImages";
 import {
   emptyShipping,
@@ -19,6 +20,7 @@ import {
   validateShipping,
   type ShippingDetails,
 } from "@/lib/shipping";
+import { useAddressStore } from "@/store/useAddressStore";
 import { useCartStore } from "@/store/useCartStore";
 
 export default function BagScreen() {
@@ -28,8 +30,12 @@ export default function BagScreen() {
   const removeItemFromCart = useCartStore((state) => state.removeItemFromCart);
   const clearCart = useCartStore((state) => state.clearCart);
   const total = useCartStore((state) => state.getGrandTotal());
+  const savedAddress = useAddressStore((state) => state.details);
+  const setSavedAddress = useAddressStore((state) => state.setDetails);
 
-  const [shipping, setShipping] = useState<ShippingDetails>(emptyShipping);
+  const [shipping, setShipping] = useState<ShippingDetails>(
+    savedAddress ?? emptyShipping()
+  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<{ orderId: string; total: number } | null>(null);
@@ -55,6 +61,7 @@ export default function BagScreen() {
         })),
         shipping: normalizedShipping(shipping),
       });
+      setSavedAddress(normalizedShipping(shipping));
       clearCart();
       setReceipt({ orderId: result.order_id, total: result.total_amount });
     } catch (err) {
@@ -67,11 +74,11 @@ export default function BagScreen() {
   if (receipt) {
     return (
       <SafeAreaView style={styles.safe} edges={["top"]}>
-        <StoreHeader />
+        <PageHeader title="Bag" showBack={false} showSearch={false} />
         <View style={styles.receipt}>
           <Text style={styles.title}>Order placed</Text>
           <Text style={styles.sub}>#{receipt.orderId.slice(0, 8)}</Text>
-          <Text style={styles.total}>₹{receipt.total}</Text>
+          <Text style={styles.total}>{formatPrice(receipt.total)}</Text>
           <Pressable style={styles.primary} onPress={() => setReceipt(null)}>
             <Text style={styles.primaryText}>Continue shopping</Text>
           </Pressable>
@@ -82,13 +89,14 @@ export default function BagScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
-      <StoreHeader />
-      <View style={styles.header}>
-        <Text style={styles.title}>Bag</Text>
-        <Text style={styles.sub}>
-          {cart.length === 0 ? "Your bag is empty." : `${cart.length} styles · ₹${total}`}
-        </Text>
-      </View>
+      <PageHeader
+        title="Bag"
+        subtitle={
+          cart.length === 0 ? "Your bag is empty." : `${cart.length} styles · ${formatPrice(total)}`
+        }
+        showBack={false}
+        showSearch={false}
+      />
       <ScrollView contentContainerStyle={styles.content}>
         {cart.map((item) => {
           const image = getProductPrimaryImage(item.product);
@@ -105,7 +113,7 @@ export default function BagScreen() {
                 <Text style={styles.meta}>
                   {item.variant.color} · {item.variant.size}
                 </Text>
-                <Text style={styles.price}>₹{item.product.base_price}</Text>
+                <Text style={styles.price}>{formatPrice(item.product.base_price)}</Text>
                 <View style={styles.qtyRow}>
                   <Pressable
                     style={styles.qtyBtn}
@@ -162,12 +170,11 @@ export default function BagScreen() {
               disabled={submitting}
             >
               <Text style={styles.primaryText}>
-                {submitting ? "Placing order…" : `Place order · ₹${total}`}
+                {submitting ? "Placing order…" : `Place order · ${formatPrice(total)}`}
               </Text>
             </Pressable>
             <Text style={styles.hint}>
-              Checkout uses the same online order API as the website. Keep the Next.js
-              server running, and point EXPO_PUBLIC_API_URL at it.
+              We will confirm your order after checkout. Keep your phone nearby for delivery updates.
             </Text>
           </View>
         ) : null}
@@ -177,13 +184,11 @@ export default function BagScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
+  safe: { flex: 1, backgroundColor: colors.white },
   header: { paddingHorizontal: 12, paddingTop: 16, paddingBottom: 8 },
   title: {
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: "800",
-    letterSpacing: 1.2,
-    textTransform: "uppercase",
     color: colors.text,
   },
   sub: { marginTop: 4, color: colors.textMuted },
@@ -241,7 +246,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
     height: 52,
     borderRadius: radius.md,
-    backgroundColor: colors.brand,
+    backgroundColor: colors.accent,
     alignItems: "center",
     justifyContent: "center",
   },
